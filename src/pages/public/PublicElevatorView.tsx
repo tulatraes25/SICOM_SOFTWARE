@@ -3,8 +3,8 @@ import { useParams } from 'react-router-dom';
 import { getPublicElevatorByToken, logQRScan } from '@/services/publicElevator.service';
 import { formatDateOnlyLongEsAR } from '@/lib/dateUtils';
 import { OPERATIONAL_STATUS_LABELS, CONSERVATION_STATUS_LABELS } from '@/types/elevators';
-import { COMPANY_NAME, COMPANY_SLOGAN, COMPANY_WEBSITE, COMPANY_PHONE, COMPANY_EMAIL, COMPANY_ADDRESS } from '@/config/constants';
-import { ArrowRight, ExternalLink, CheckCircle, XCircle, Wrench, MapPin, Clock, Phone, Mail, AlertCircle, FileText } from 'lucide-react';
+import { COMPANY_NAME, COMPANY_SLOGAN, COMPANY_WEBSITE, COMPANY_PHONE, COMPANY_WHATSAPP_URL, COMPANY_EMAIL, COMPANY_ADDRESS } from '@/config/constants';
+import { ArrowRight, ExternalLink, CheckCircle, XCircle, Wrench, MapPin, Clock, Phone, Mail, AlertCircle, FileText, MessageCircle } from 'lucide-react';
 
 interface PublicElevatorData {
   id: string;
@@ -98,12 +98,27 @@ export default function PublicElevatorView() {
   if (showIntro) return (
     <div className="min-h-screen bg-gradient-to-b from-primary to-primary-dark flex items-center justify-center p-4">
       <div className="text-center max-w-lg">
-        <div className="rounded-2xl bg-white px-8 py-6 shadow-lg mx-auto mb-8 inline-block">
-          <img src="/images/sicom/logo_original_sicom.png" alt={COMPANY_NAME} className="h-auto w-full max-w-[280px] object-contain" />
+        <div className="rounded-2xl bg-white px-6 py-4 shadow-lg mx-auto mb-6 inline-block">
+          <img src="/images/sicom/logo_original_sicom.png" alt={COMPANY_NAME} className="h-auto w-full max-w-[200px] sm:max-w-[240px] object-contain" />
         </div>
         <h1 className="text-2xl font-bold text-white mb-4">SICOM Patagonia SRL</h1>
         <p className="text-white/90 text-lg mb-4 leading-relaxed">{COMPANY_SLOGAN}</p>
-        <p className="text-white/70 mb-8">Comodoro Rivadavia y Patagonia.</p>
+        <p className="text-white/70 mb-6">Comodoro Rivadavia y Patagonia.</p>
+        <div className="mb-5">
+          <p id="whatsapp-contact-description" className="text-white/90 text-sm mb-3">
+            En caso de emergencia o para más información
+          </p>
+          <a
+            href={COMPANY_WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-describedby="whatsapp-contact-description"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-3 font-semibold text-white shadow-lg transition-colors hover:bg-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          >
+            <MessageCircle size={22} aria-hidden="true" />
+            Contactar por WhatsApp
+          </a>
+        </div>
         <button onClick={() => setShowIntro(false)} className="inline-flex items-center gap-2 bg-secondary text-white font-semibold px-8 py-4 rounded-xl hover:bg-secondary-dark transition-all transform hover:scale-105 shadow-lg">
           Ver estado del ascensor <ArrowRight size={20} />
         </button>

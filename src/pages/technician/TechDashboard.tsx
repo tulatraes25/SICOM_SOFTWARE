@@ -56,13 +56,14 @@ export default function TechDashboard() {
     <DashboardLayout role="technician" title="Panel del Técnico">
       <div className="space-y-4 2xl:space-y-6">
         {/* Quick actions */}
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div className="space-y-2">
           <Link to="/tecnico/ascensores">
             <Button>
               <Search size={16} className="mr-2" />
-              Buscar Ascensor
+              Buscar ascensor por edificio
             </Button>
           </Link>
+          <p className="text-sm text-gray-600">Buscá el edificio o el código del ascensor para cargar un mantenimiento.</p>
         </div>
 
         {/* Stats */}
@@ -119,6 +120,7 @@ export default function TechDashboard() {
                     >
                       <div className="flex items-center justify-between">
                         <div>
+                          {elevator?.building?.name && <p className="font-medium text-gray-900">{elevator.building.name}</p>}
                           <p className="font-mono font-medium">{elevator?.code || '-'}</p>
                           <p className="text-sm text-gray-600">
                             {formatDateOnlyEsAR(record.service_date)} - {record.service_type}
