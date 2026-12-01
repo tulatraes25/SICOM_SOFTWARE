@@ -41,22 +41,31 @@ export default function TechnicianElevatorSearch() {
         {/* Search */}
         <Card>
           <CardContent>
-            <form onSubmit={handleSearch} className="flex gap-3">
-              <div className="flex-1 relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                <input
-                  type="text"
-                  aria-label="Buscar ascensores por edificio, código, dirección o localidad"
-                  placeholder="Buscar por código, edificio, dirección o localidad..."
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                />
+            <form onSubmit={handleSearch} className="flex flex-col sm:flex-row sm:items-end gap-3">
+              <div className="flex-1 min-w-0">
+                <label htmlFor="technician-elevator-search" className="block text-sm font-medium text-gray-700 mb-2">
+                  Nombre del edificio o código del ascensor
+                </label>
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                  <input
+                    id="technician-elevator-search"
+                    type="text"
+                    aria-describedby="technician-elevator-search-help"
+                    placeholder="Ej.: Edificio Central o ASC-001"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  />
+                </div>
               </div>
-              <Button type="submit" loading={loading}>
+              <Button type="submit" loading={loading} className="sm:mb-0.5">
                 Buscar
               </Button>
             </form>
+            <p id="technician-elevator-search-help" className="text-sm text-gray-500 mt-3">
+              También podés buscar por dirección o localidad. Elegí el ascensor para cargar el mantenimiento.
+            </p>
           </CardContent>
         </Card>
 
@@ -89,24 +98,23 @@ export default function TechnicianElevatorSearch() {
                 <CardContent>
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex-1">
-                      <div className="flex items-center gap-3 mb-2">
-                        <h3 className="font-mono font-bold text-lg">{elevator.code}</h3>
+                      <h3 className="font-bold text-lg text-gray-900 mb-1">
+                        {elevator.building?.name || elevator.code}
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-3 mb-2">
+                        {elevator.building?.name && <span className="font-mono font-medium">{elevator.code}</span>}
                         <Badge className={STATUS_COLORS[elevator.operational_status] || ''}>
                           {OPERATIONAL_STATUS_LABELS[elevator.operational_status as keyof typeof OPERATIONAL_STATUS_LABELS] || elevator.operational_status}
                         </Badge>
                       </div>
-                      
-                      {elevator.building && (
-                        <div className="flex items-center gap-2 text-sm text-gray-600">
-                          <Building2 size={14} />
-                          <span>{elevator.building.name}</span>
-                        </div>
-                      )}
-                      
-                      {elevator.building?.locality && (
-                        <div className="flex items-center gap-2 text-sm text-gray-500 mt-1">
-                          <MapPin size={14} />
-                          <span>{elevator.building.locality}</span>
+
+                      {(elevator.building?.address || elevator.building?.locality) && (
+                        <div className="flex items-start gap-2 text-sm text-gray-600">
+                          <MapPin size={14} className="shrink-0 mt-0.5" />
+                          <div>
+                            {elevator.building.address && <p>{elevator.building.address}</p>}
+                            {elevator.building.locality && <p className="text-gray-500">{elevator.building.locality}</p>}
+                          </div>
                         </div>
                       )}
                     </div>

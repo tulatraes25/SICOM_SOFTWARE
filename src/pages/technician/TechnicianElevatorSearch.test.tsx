@@ -61,7 +61,7 @@ afterEach(() => {
 describe('TechnicianElevatorSearch — Render', () => {
   it('renderiza el buscador', () => {
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    expect(screen.getByPlaceholderText(/Buscar por código/)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /edificio/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Buscar/i })).toBeInTheDocument();
   });
 });
@@ -86,7 +86,7 @@ describe('TechnicianElevatorSearch — Búsqueda', () => {
   it('permite buscar ASC-0001', async () => {
     mockSearch.mockResolvedValue([]);
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    const input = screen.getByPlaceholderText(/Buscar por código/);
+    const input = screen.getByRole('textbox', { name: /edificio/i });
     fireEvent.change(input, { target: { value: 'ASC-0001' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     expect(input).toHaveValue('ASC-0001');
@@ -95,7 +95,7 @@ describe('TechnicianElevatorSearch — Búsqueda', () => {
   it('llama searchElevatorsForTechnician con ASC-0001', async () => {
     mockSearch.mockResolvedValue([]);
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por código/), { target: { value: 'ASC-0001' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /edificio/i }), { target: { value: 'ASC-0001' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
       expect(mockSearch).toHaveBeenCalledWith('ASC-0001');
@@ -106,7 +106,7 @@ describe('TechnicianElevatorSearch — Búsqueda', () => {
     let resolveSearch: (value: unknown[]) => void;
     mockSearch.mockImplementation(() => new Promise((r) => { resolveSearch = r; }));
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por código/), { target: { value: 'ASC' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /edificio/i }), { target: { value: 'ASC' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
       expect(screen.getByText('Buscando...')).toBeInTheDocument();
@@ -118,7 +118,7 @@ describe('TechnicianElevatorSearch — Búsqueda', () => {
     let resolveSearch: (value: unknown[]) => void;
     mockSearch.mockImplementation(() => new Promise((r) => { resolveSearch = r; }));
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por código/), { target: { value: 'ASC' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /edificio/i }), { target: { value: 'ASC' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
       expect(screen.getByText('Buscando...')).toBeInTheDocument();
@@ -135,7 +135,7 @@ describe('TechnicianElevatorSearch — Resultados', () => {
   it('muestra código del ascensor', async () => {
     mockSearch.mockResolvedValue([makeElevator()]);
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por código/), { target: { value: 'ASC' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /edificio/i }), { target: { value: 'ASC' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
       expect(screen.getByText('ASC-0001')).toBeInTheDocument();
@@ -145,7 +145,7 @@ describe('TechnicianElevatorSearch — Resultados', () => {
   it('muestra edificio', async () => {
     mockSearch.mockResolvedValue([makeElevator()]);
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por código/), { target: { value: 'ASC' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /edificio/i }), { target: { value: 'ASC' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
       expect(screen.getByText('Edificio Central')).toBeInTheDocument();
@@ -155,7 +155,7 @@ describe('TechnicianElevatorSearch — Resultados', () => {
   it('muestra localidad cuando existe', async () => {
     mockSearch.mockResolvedValue([makeElevator()]);
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por código/), { target: { value: 'ASC' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /edificio/i }), { target: { value: 'ASC' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
       expect(screen.getByText('CABA')).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe('TechnicianElevatorSearch — Resultados', () => {
   it('muestra fabricante/modelo cuando existen', async () => {
     mockSearch.mockResolvedValue([makeElevator()]);
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por código/), { target: { value: 'ASC' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /edificio/i }), { target: { value: 'ASC' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
       expect(screen.getByText('ASC-0001')).toBeInTheDocument();
@@ -177,7 +177,7 @@ describe('TechnicianElevatorSearch — Resultados', () => {
   it('muestra estados traducidos', async () => {
     mockSearch.mockResolvedValue([makeElevator({ operational_status: 'no_operativo' })]);
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por código/), { target: { value: 'ASC' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /edificio/i }), { target: { value: 'ASC' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
       expect(screen.getByText('No Operativo')).toBeInTheDocument();
@@ -187,7 +187,7 @@ describe('TechnicianElevatorSearch — Resultados', () => {
   it('resultado vacío muestra el mensaje real', async () => {
     mockSearch.mockResolvedValue([]);
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por código/), { target: { value: 'ZZZ' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /edificio/i }), { target: { value: 'ZZZ' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
       expect(screen.getByText('No se encontraron ascensores')).toBeInTheDocument();
@@ -199,7 +199,7 @@ describe('TechnicianElevatorSearch — Resultados', () => {
       .mockResolvedValueOnce([makeElevator({ code: 'ASC-0001' })])
       .mockResolvedValueOnce([makeElevator({ code: 'ASC-0002' })]);
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    const input = screen.getByPlaceholderText(/Buscar por código/);
+    const input = screen.getByRole('textbox', { name: /edificio/i });
     fireEvent.change(input, { target: { value: 'ASC-0001' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
@@ -216,7 +216,7 @@ describe('TechnicianElevatorSearch — Resultados', () => {
   it('no muestra datos que el servicio no devolvió', async () => {
     mockSearch.mockResolvedValue([makeElevator({ building: null })]);
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por código/), { target: { value: 'ASC' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /edificio/i }), { target: { value: 'ASC' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
       expect(screen.getByText('ASC-0001')).toBeInTheDocument();
@@ -230,7 +230,7 @@ describe('TechnicianElevatorSearch — Navegación', () => {
   it('"Cargar Mantenimiento" navega a la ruta real', async () => {
     mockSearch.mockResolvedValue([makeElevator()]);
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por código/), { target: { value: 'ASC' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /edificio/i }), { target: { value: 'ASC' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
       expect(screen.getByText('Cargar Mantenimiento')).toBeInTheDocument();
@@ -258,7 +258,7 @@ describe('TechnicianElevatorSearch — Error', () => {
   it('error del servicio muestra mensaje visible', async () => {
     mockSearch.mockRejectedValue(new Error('Error de red'));
     render(<MemoryRouter><TechnicianElevatorSearch /></MemoryRouter>);
-    fireEvent.change(screen.getByPlaceholderText(/Buscar por código/), { target: { value: 'ASC' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /edificio/i }), { target: { value: 'ASC' } });
     fireEvent.click(screen.getByRole('button', { name: /Buscar/i }));
     await waitFor(() => {
       expect(screen.getByText('Error de red')).toBeInTheDocument();
