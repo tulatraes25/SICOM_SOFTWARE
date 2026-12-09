@@ -17,6 +17,7 @@ import {
   FileSignature,
   Calculator,
   AlertTriangle,
+  CalendarDays,
 } from 'lucide-react';
 import { ROUTES } from '@/config/constants';
 
@@ -33,6 +34,7 @@ const menuItems: Record<string, { label: string; path: string; icon: React.Eleme
     { label: 'Dashboard', path: ROUTES.ADMIN_DASHBOARD, icon: LayoutDashboard },
     { label: 'Clientes', path: ROUTES.ADMIN_CLIENTS, icon: Users },
     { label: 'Edificios', path: ROUTES.ADMIN_BUILDINGS, icon: Building2 },
+    { label: 'Control mensual', path: '/tecnico/control-mensual', icon: CalendarDays },
     { label: 'Ascensores', path: ROUTES.ADMIN_ELEVATORS, icon: Wrench },
     { label: 'Expedientes', path: ROUTES.ADMIN_SERVICE_CASES, icon: FolderOpen },
     { label: 'Presupuestos', path: '/admin/presupuestos', icon: Calculator },
@@ -48,6 +50,7 @@ const menuItems: Record<string, { label: string; path: string; icon: React.Eleme
   technician: [
     { label: 'Dashboard', path: ROUTES.TECH_DASHBOARD, icon: LayoutDashboard },
     { label: 'Buscar Ascensor', path: '/tecnico/ascensores', icon: Search },
+    { label: 'Control mensual', path: '/tecnico/control-mensual', icon: CalendarDays },
     { label: 'Mis Mantenimientos', path: '/tecnico/mantenimientos', icon: FileText },
     { label: 'Mis Reclamos', path: '/tecnico/reclamos', icon: AlertTriangle, badgeKey: 'claims' },
     { label: 'Mis Órdenes', path: '/tecnico/ordenes', icon: Wrench, badgeKey: 'orders' },

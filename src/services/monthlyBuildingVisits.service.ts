@@ -12,6 +12,7 @@ export interface MonthlyTechnician {
   full_name: string;
   active: boolean;
   is_active?: boolean | null;
+  role: 'technician' | 'admin' | 'supervisor';
 }
 
 export interface MonthlyBuildingVisit {
@@ -42,6 +43,7 @@ export interface MonthlyVisitEvent {
 export interface MonthlyVisitDashboard {
   buildings: MonthlyBuilding[];
   technicians: MonthlyTechnician[];
+  staff: MonthlyTechnician[];
   visits: MonthlyBuildingVisit[];
 }
 
@@ -59,12 +61,12 @@ async function allPages<T>(queryPage: (from: number, to: number) => PromiseLike<
 }
 
 export async function getMonthlyVisitDashboard(year: number, month: number): Promise<MonthlyVisitDashboard> {
-  const [buildings, technicians, visits] = await Promise.all([
+  const [buildings, staff, visits] = await Promise.all([
     allPages<MonthlyBuilding>((from, to) => supabase.from('buildings')
       .select('id, name, address, locality').eq('active', true)
       .order('name').order('id').range(from, to)),
     allPages<MonthlyTechnician>((from, to) => supabase.from('profiles')
-      .select('id, full_name, active, is_active').eq('role', 'technician')
+      .select('id, full_name, active, is_active, role').in('role', ['technician', 'admin', 'supervisor'])
       .order('full_name').order('id').range(from, to)),
     allPages<MonthlyBuildingVisit>((from, to) => supabase.from('monthly_building_visits')
       .select('id, building_id, visit_year, visit_month, visit_number, completed, visit_date, technician_id, notes, created_by, updated_by, updated_at, row_version')
@@ -72,7 +74,7 @@ export async function getMonthlyVisitDashboard(year: number, month: number): Pro
       .order('building_id').order('visit_number').range(from, to)),
   ]);
 
-  return { buildings, technicians, visits };
+  return { buildings, staff, technicians: staff.filter(p => p.role === 'technician'), visits };
 }
 
 export interface SaveMonthlyVisitInput {

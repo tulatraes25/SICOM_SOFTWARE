@@ -25,7 +25,7 @@ function monthParts(value: string) {
 function slotKey(buildingId: string, number: SlotNumber) { return `${buildingId}:${number}`; }
 function readableName(id: string | null | undefined, people: MonthlyTechnician[]) {
   if (!id) return 'Sin asignar';
-  return people.find(person => person.id === id)?.full_name || 'Técnico no disponible';
+  return people.find(person => person.id === id)?.full_name || 'Usuario no disponible';
 }
 
 export default function MonthlyBuildingVisitsPage() {
@@ -33,6 +33,7 @@ export default function MonthlyBuildingVisitsPage() {
   const [period, setPeriod] = useState(defaultPeriod);
   const [buildings, setBuildings] = useState<MonthlyBuilding[]>([]);
   const [technicians, setTechnicians] = useState<MonthlyTechnician[]>([]);
+  const [staff, setStaff] = useState<MonthlyTechnician[]>([]);
   const [visits, setVisits] = useState<MonthlyBuildingVisit[]>([]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'pending' | 'visited'>('all');
@@ -44,17 +45,22 @@ export default function MonthlyBuildingVisitsPage() {
   const [history, setHistory] = useState<{ key: string; items: MonthlyVisitEvent[] } | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
 
-  const reload = useCallback(async (preserveError = false) => {
+  const reload = useCallback(async () => {
     const { year, month } = monthParts(period);
     if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) return;
     setLoading(true);
-    if (!preserveError) setError('');
+    setError('');
     try {
       const data = await getMonthlyVisitDashboard(year, month);
       setBuildings(data.buildings);
       setTechnicians(data.technicians);
+      setStaff(data.staff);
       setVisits(data.visits);
     } catch (reason) {
+      setBuildings([]);
+      setTechnicians([]);
+      setStaff([]);
+      setVisits([]);
       setError(reason instanceof Error ? reason.message : 'No se pudo cargar la planilla.');
     } finally {
       setLoading(false);
@@ -190,7 +196,7 @@ export default function MonthlyBuildingVisitsPage() {
                 <label className="text-sm font-medium">Técnico que la realizó
                   <select aria-label="Técnico que realizó la visita" required value={form.technician_id} onChange={event => setForm(previous => ({ ...previous, technician_id: event.target.value }))} className="block mt-1 w-full rounded-lg border p-2">
                     <option value="">Seleccionar técnico</option>
-                    {technicians.filter(t => t.active && t.is_active !== false || t.id === form.technician_id).map(t => <option key={t.id} value={t.id}>{t.full_name}</option>)}
+                    {technicians.filter(t => (t.active && t.is_active !== false) || t.id === form.technician_id).map(t => <option key={t.id} value={t.id}>{t.full_name}</option>)}
                   </select>
                 </label>
               </div>
@@ -225,7 +231,7 @@ export default function MonthlyBuildingVisitsPage() {
                     {checked ? (
                       <p className="text-sm">Realizada el <strong>{formatDateOnlyEsAR(record!.visit_date!)}</strong> por <strong>{readableName(record!.technician_id, technicians)}</strong></p>
                     ) : <p className="text-sm text-gray-500">Sin visita registrada</p>}
-                    {record && <p className="text-xs text-gray-500">Última edición: {formatTimestampDateEsAR(record.updated_at)} · {readableName(record.updated_by, technicians)}</p>}
+                    {record && <p className="text-xs text-gray-500">Última edición: {formatTimestampDateEsAR(record.updated_at)} · {readableName(record.updated_by, staff)}</p>}
                     <div className="flex gap-2 flex-wrap">
                       <button type="button" onClick={() => startEdit(building, number)} className="rounded-lg border px-3 py-1.5 text-sm font-medium flex items-center gap-1"><Pencil size={14} /> Editar</button>
                       {record && <button type="button" disabled={historyLoading} onClick={() => void showHistory(record)} className="rounded-lg border px-3 py-1.5 text-sm font-medium flex items-center gap-1"><History size={14} /> Historial</button>}
@@ -235,7 +241,7 @@ export default function MonthlyBuildingVisitsPage() {
                         <p className="font-semibold text-sm">Últimas modificaciones</p>
                         {history.items.length === 0 && <p className="text-sm text-gray-500">Sin eventos.</p>}
                         {history.items.map(item => <p key={item.id} className="text-xs text-gray-700">
-                          {formatTimestampDateEsAR(item.created_at)} · {item.operation === 'created' ? 'Registro creado' : 'Registro editado'} por {readableName(item.actor_id, technicians)} · {item.after_state.completed ? 'Visita marcada' : 'Sin marcar'}
+                          {formatTimestampDateEsAR(item.created_at)} · {item.operation === 'created' ? 'Registro creado' : 'Registro editado'} por {readableName(item.actor_id, staff)} · {item.after_state.completed ? 'Visita marcada' : 'Sin marcar'}
                         </p>)}
                       </div>
                     )}

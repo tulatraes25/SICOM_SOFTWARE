@@ -81,7 +81,7 @@ export default function ServiceChecklist({ items, onChange, readOnly = false }: 
               <span className="font-medium text-gray-700 text-sm">{item.item_name}</span>
               {[TRACTION_CABLES_ITEM, CONTROL_ITEM, HYDRAULIC_ITEM].includes(item.item_name) && !readOnly && (
                 <p className="text-xs text-gray-500 mt-1">
-                  {item.item_name === TRACTION_CABLES_ITEM ? 'Revisar el conjunto. Usar No aplica cuando no tenga máquina de tracción y cables.' : item.item_name === HYDRAULIC_ITEM ? 'Revisar el sistema hidráulico. Usar No aplica si el equipo no es hidráulico.' : 'Evaluar el control; el resultado no se certifica automáticamente.'}
+                  {item.item_name === TRACTION_CABLES_ITEM ? 'Revisar el estado del conjunto. Seleccionar No aplica si el ascensor no utiliza máquina de tracción y cables.' : item.item_name === HYDRAULIC_ITEM ? 'Revisar el sistema hidráulico. Usar No aplica si el equipo no es hidráulico.' : 'Evaluar el control; el resultado no se certifica automáticamente.'}
                 </p>
               )}
             </div>
