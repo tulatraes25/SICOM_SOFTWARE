@@ -252,7 +252,7 @@ export default function AppRouter() {
         <Route path="/actualizar-contrasena" element={<UpdatePasswordPage />} />
 
         {/* Technician routes */}
-        <Route path="/tecnico/control-mensual" element={<ProtectedRoute allowedRoles={['technician', 'admin', 'supervisor']}><MonthlyBuildingVisitsPage /></ProtectedRoute>} />
+        <Route path="/tecnico/control-mensual" element={<ProtectedRoute allowedRoles={['technician', 'admin']}><MonthlyBuildingVisitsPage /></ProtectedRoute>} />
         <Route
           path={ROUTES.TECH_DASHBOARD}
           element={

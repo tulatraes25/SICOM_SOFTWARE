@@ -78,12 +78,13 @@ export default function MonthlyBuildingVisitsPage() {
     const text = `${building.name} ${building.address} ${building.locality}`.toLocaleLowerCase('es');
     if (!text.includes(query.trim().toLocaleLowerCase('es'))) return false;
     const first = visitMap.get(slotKey(building.id, 1));
-    if (filter === 'visited') return !!first?.completed;
-    if (filter === 'pending') return !first?.completed;
+    const second = visitMap.get(slotKey(building.id, 2));
+    if (filter === 'visited') return !!first?.completed || !!second?.completed;
+    if (filter === 'pending') return !first?.completed && !second?.completed;
     return true;
   }), [buildings, query, filter, visitMap]);
 
-  const visitedCount = buildings.filter(b => visitMap.get(slotKey(b.id, 1))?.completed).length;
+  const visitedCount = buildings.filter(b => visitMap.get(slotKey(b.id, 1))?.completed || visitMap.get(slotKey(b.id, 2))?.completed).length;
   const totalVisits = visits.filter(v => v.completed).length;
 
   function startEdit(building: MonthlyBuilding, number: SlotNumber) {
@@ -167,13 +168,13 @@ export default function MonthlyBuildingVisitsPage() {
             <label className="text-sm font-medium">Mostrar
               <select aria-label="Filtrar por avance" value={filter} onChange={event => setFilter(event.target.value as typeof filter)} className="block mt-1 rounded-lg border border-gray-300 p-2 w-full">
                 <option value="all">Todos</option>
-                <option value="pending">Sin primera visita</option>
-                <option value="visited">Con primera visita</option>
+                <option value="pending">Sin visitas</option>
+                <option value="visited">Con alguna visita</option>
               </select>
             </label>
             <button type="button" onClick={() => void reload()} className="rounded-lg border border-gray-300 px-3 py-2 font-medium flex items-center gap-2"><RefreshCw size={16} /> Actualizar</button>
           </div>
-          <p className="text-sm text-gray-700">{visitedCount} de {buildings.length} edificios con primera visita registrada · {totalVisits} visitas marcadas en el mes.</p>
+          <p className="text-sm text-gray-700">{visitedCount} de {buildings.length} edificios con alguna visita registrada · {totalVisits} visitas marcadas en el mes.</p>
         </div>
 
         {error && <div role="alert" className="p-3 border border-red-300 bg-red-50 text-red-800 rounded-lg">{error}</div>}
@@ -191,7 +192,7 @@ export default function MonthlyBuildingVisitsPage() {
             {form.completed && (
               <div className="grid sm:grid-cols-2 gap-3">
                 <label className="text-sm font-medium">Fecha de la visita
-                  <input type="date" aria-label="Fecha de la visita" required value={form.visit_date} min={period + '-01'} max={period + '-31'} onChange={event => setForm(previous => ({ ...previous, visit_date: event.target.value }))} className="block mt-1 w-full rounded-lg border p-2" />
+                  <input type="date" aria-label="Fecha de la visita" required value={form.visit_date} min={period + '-01'} max={getLocalDateInputValue(new Date(monthParts(period).year, monthParts(period).month, 0))} onChange={event => setForm(previous => ({ ...previous, visit_date: event.target.value }))} className="block mt-1 w-full rounded-lg border p-2" />
                 </label>
                 <label className="text-sm font-medium">Técnico que la realizó
                   <select aria-label="Técnico que realizó la visita" required value={form.technician_id} onChange={event => setForm(previous => ({ ...previous, technician_id: event.target.value }))} className="block mt-1 w-full rounded-lg border p-2">
