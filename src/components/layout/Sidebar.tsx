@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useTechnicianClaimAlerts } from '@/hooks/useTechnicianClaimAlerts';
@@ -23,6 +22,8 @@ import { ROUTES } from '@/config/constants';
 
 interface SidebarProps {
   role: 'admin' | 'technician' | 'supervisor' | 'responsible';
+  mobileOpen: boolean;
+  onClose: () => void;
   onLogout?: () => void;
   badgeCounts?: Record<string, number>;
 }
@@ -71,8 +72,8 @@ const menuItems: Record<string, { label: string; path: string; icon: React.Eleme
   ],
 };
 
-export default function Sidebar({ role, onLogout, badgeCounts = {} }: SidebarProps) {
-  const [collapsed, setCollapsed] = useState(false);
+export default function Sidebar({ role, onLogout, badgeCounts = {}, mobileOpen, onClose }: SidebarProps) {
+  const collapsed = false;
   const location = useLocation();
   const items = menuItems[role] || [];
   const claimAlerts = useTechnicianClaimAlerts();
@@ -91,19 +92,21 @@ export default function Sidebar({ role, onLogout, badgeCounts = {} }: SidebarPro
         @media (prefers-reduced-motion: reduce) { .claim-alarm { animation: none; background-color: rgb(220 38 38) !important; } }
       `}</style>
       {/* Mobile overlay */}
-      {!collapsed && (
+      {mobileOpen && (
         <div
           className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setCollapsed(true)}
+          onClick={onClose}
         />
       )}
 
       {/* Sidebar */}
       <aside
+        aria-label="Navegación principal"
+        data-testid="sicom-sidebar"
         className={cn(
           'fixed left-0 top-0 z-50 h-full bg-white border-r border-gray-200 transition-all duration-300',
-          'lg:relative lg:translate-x-0',
-          collapsed ? '-translate-x-full lg:w-20' : 'translate-x-0 lg:w-56 2xl:w-64'
+          'w-56 lg:relative lg:translate-x-0 lg:w-56 2xl:lg:w-64',
+          mobileOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
         {/* Header */}
@@ -117,7 +120,9 @@ export default function Sidebar({ role, onLogout, badgeCounts = {} }: SidebarPro
             </Link>
           )}
           <button
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={onClose}
+            type="button"
+            aria-label="Cerrar menú"
             className="p-2 rounded-lg hover:bg-gray-100 lg:hidden"
           >
             {collapsed ? <Menu size={20} /> : <X size={20} />}
@@ -125,7 +130,7 @@ export default function Sidebar({ role, onLogout, badgeCounts = {} }: SidebarPro
         </div>
 
         {/* Navigation */}
-        <nav className="p-3 2xl:p-4 space-y-0.5 2xl:space-y-1">
+        <nav className="p-3 2xl:p-4 space-y-0.5 2xl:space-y-1 overflow-y-auto max-h-[calc(100vh-8rem)]">
           {items.map((item) => {
             const isActive = location.pathname === item.path;
             const Icon = item.icon;
@@ -136,7 +141,7 @@ export default function Sidebar({ role, onLogout, badgeCounts = {} }: SidebarPro
               return (
                 <Link key={item.path} to="/tecnico/reclamos"
                   className="claim-alarm flex items-center gap-3 px-3 py-2 2xl:py-2.5 rounded-lg text-white font-bold border border-red-800 shadow-lg shadow-red-500/50"
-                  onClick={() => setCollapsed(true)}
+                  onClick={onClose}
                   title={`Tenés ${claimAlerts.newCount} reclamo(s) nuevo(s) que requiere(n) atención`}
                   aria-label={`Tenés ${claimAlerts.newCount} reclamo(s) nuevo(s) que requiere(n) atención`}
                 >
@@ -155,7 +160,7 @@ export default function Sidebar({ role, onLogout, badgeCounts = {} }: SidebarPro
               return (
                 <Link key={item.path} to="/tecnico/reclamos"
                   className="claim-alarm flex items-center justify-center px-3 py-2 2xl:py-2.5 rounded-lg text-white border border-red-800 shadow-lg shadow-red-500/50"
-                  onClick={() => setCollapsed(true)}
+                  onClick={onClose}
                   title={`Tenés ${claimAlerts.newCount} reclamo(s) nuevo(s)`}
                   aria-label={`Tenés ${claimAlerts.newCount} reclamo(s) nuevo(s)`}
                 >
@@ -172,7 +177,7 @@ export default function Sidebar({ role, onLogout, badgeCounts = {} }: SidebarPro
               return (
                 <Link key={item.path} to="/tecnico/ordenes"
                   className="claim-alarm flex items-center gap-3 px-3 py-2 2xl:py-2.5 rounded-lg text-white font-bold border border-red-800 shadow-lg shadow-red-500/50"
-                  onClick={() => setCollapsed(true)}
+                  onClick={onClose}
                   title={`Tenés ${orderAlerts.newCount} orden(es) nueva(s)`}
                   aria-label={`Tenés ${orderAlerts.newCount} orden(es) nueva(s)`}
                 >
@@ -190,7 +195,7 @@ export default function Sidebar({ role, onLogout, badgeCounts = {} }: SidebarPro
               return (
                 <Link key={item.path} to="/tecnico/ordenes"
                   className="claim-alarm flex items-center justify-center px-3 py-2 2xl:py-2.5 rounded-lg text-white border border-red-800 shadow-lg shadow-red-500/50"
-                  onClick={() => setCollapsed(true)}
+                  onClick={onClose}
                   title={`Tenés ${orderAlerts.newCount} orden(es) nueva(s)`}
                   aria-label={`Tenés ${orderAlerts.newCount} orden(es) nueva(s)`}
                 >
@@ -219,7 +224,7 @@ export default function Sidebar({ role, onLogout, badgeCounts = {} }: SidebarPro
             return (
               <Link key={item.path} to={item.path}
                 className={cn('flex items-center gap-3 px-3 py-2 2xl:py-2.5 rounded-lg transition-colors', isActive ? 'bg-primary/10 text-primary font-medium' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900')}
-                onClick={() => setCollapsed(true)}
+                onClick={onClose}
               >
                 <Icon size={20} />
                 {!collapsed && (

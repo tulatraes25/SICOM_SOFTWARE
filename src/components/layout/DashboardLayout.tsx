@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import Sidebar from './Sidebar';
 import Header from './Header';
@@ -14,13 +16,17 @@ export default function DashboardLayout({
   title,
 }: DashboardLayoutProps) {
   const { profile, logout } = useAuth();
+  const location = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  useEffect(() => { setMobileMenuOpen(false); }, [location.pathname]);
 
   return (
     <div className="flex h-screen bg-gray-50">
-      <Sidebar role={role} onLogout={logout} />
+      <Sidebar role={role} onLogout={logout} mobileOpen={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} />
       <div className="flex-1 flex flex-col overflow-hidden">
         <Header
           title={title}
+          onOpenMenu={() => setMobileMenuOpen(true)}
           userName={profile?.full_name || 'Usuario'}
           userEmail={profile?.email}
           userRole={profile?.role}
