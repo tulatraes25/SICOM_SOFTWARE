@@ -29,7 +29,7 @@ function readableName(id: string | null | undefined, people: MonthlyTechnician[]
 }
 
 export default function MonthlyBuildingVisitsPage() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [period, setPeriod] = useState(defaultPeriod);
   const [buildings, setBuildings] = useState<MonthlyBuilding[]>([]);
   const [technicians, setTechnicians] = useState<MonthlyTechnician[]>([]);
@@ -153,7 +153,7 @@ export default function MonthlyBuildingVisitsPage() {
   }
 
   return (
-    <DashboardLayout role="technician" title="Control mensual de edificios">
+    <DashboardLayout role={profile?.role === 'admin' ? 'admin' : 'technician'} title="Control mensual de edificios">
       <div className="max-w-5xl mx-auto space-y-4">
         <div className="bg-white rounded-xl border p-4 space-y-3">
           <h2 className="font-bold text-lg flex items-center gap-2"><CalendarDays size={20} /> Control de visitas por edificio</h2>
