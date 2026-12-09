@@ -57,7 +57,9 @@ vi.mock('@/components/service/ServiceChecklist', () => {
     'Nivelación',
     'Iluminación de cabina',
     'Sala de máquinas',
+    'Estado de control',
     'Estado de máquina de tracción y cables',
+    'Estado del sistema hidráulico',
     'Sistema de freno',
     'Ruidos o vibraciones',
     'Limpieza general',
@@ -67,7 +69,7 @@ vi.mock('@/components/service/ServiceChecklist', () => {
   function createDefaultChecklist() {
     return DEFAULT_ITEMS.map((item_name) => ({
       item_name,
-      status: item_name === 'Estado de máquina de tracción y cables' ? 'na' as const : 'ok' as const,
+      status: ['Estado de control', 'Estado de máquina de tracción y cables', 'Estado del sistema hidráulico'].includes(item_name) ? 'na' as const : 'ok' as const,
       notes: '',
     }));
   }
@@ -123,6 +125,13 @@ vi.mock('@/components/service/ServiceChecklist', () => {
     ),
     createDefaultChecklist,
     ensureTractionCablesItem,
+    ensureLatestChecklistItems: (items: Array<{ item_name: string; status: string; notes: string }>) => {
+      let all = ensureTractionCablesItem(items);
+      for (const item_name of ['Estado de control', 'Estado del sistema hidráulico']) {
+        if (!all.some(item => item.item_name === item_name)) all = [...all, { item_name, status: 'na', notes: '' }];
+      }
+      return all;
+    },
   };
 });
 
@@ -276,13 +285,13 @@ describe('ServiceRecordForm — Modo creación: tipo por defecto', () => {
 });
 
 describe('ServiceRecordForm — Modo creación: checklist', () => {
-  it('checklist inicial contiene 11 ítems', async () => {
+  it('checklist inicial contiene 13 ítems', async () => {
     renderCreationForm();
     await waitFor(() => {
       expect(screen.getByText('ASC-0001')).toBeInTheDocument();
     });
     const items = screen.getAllByTestId('checklist-item');
-    expect(items).toHaveLength(11);
+    expect(items).toHaveLength(13);
   });
 
   it('los ítems históricos comienzan en OK y el nuevo no se certifica automáticamente', async () => {
@@ -291,10 +300,12 @@ describe('ServiceRecordForm — Modo creación: checklist', () => {
       expect(screen.getByText('ASC-0001')).toBeInTheDocument();
     });
     const statuses = screen.getAllByTestId(/^status-/);
-    expect(statuses).toHaveLength(11);
-    statuses.filter(el => el.getAttribute('data-testid') !== 'status-Estado de máquina de tracción y cables')
+    expect(statuses).toHaveLength(13);
+    statuses.filter(el => !['status-Estado de máquina de tracción y cables', 'status-Estado de control', 'status-Estado del sistema hidráulico'].includes(el.getAttribute('data-testid') || ''))
       .forEach(el => expect(el).toHaveTextContent('ok'));
     expect(screen.getByTestId('status-Estado de máquina de tracción y cables')).toHaveTextContent('na');
+    expect(screen.getByTestId('status-Estado de control')).toHaveTextContent('na');
+    expect(screen.getByTestId('status-Estado del sistema hidráulico')).toHaveTextContent('na');
   });
 
   it('permite cambiar un ítem', async () => {
@@ -346,7 +357,7 @@ describe('ServiceRecordForm — Modo creación: creación', () => {
     });
   });
 
-  it('después de crear inserta los 11 ítems de checklist', async () => {
+  it('después de crear inserta los 13 ítems de checklist', async () => {
     mocks.mockCreateServiceRecord.mockResolvedValue({ id: 'r-new' });
     renderCreationForm();
     await waitFor(() => {
@@ -361,7 +372,7 @@ describe('ServiceRecordForm — Modo creación: creación', () => {
       );
     });
     const call = mocks.mockCreateChecklistItems.mock.calls[0];
-    expect(call[0]).toHaveLength(11);
+    expect(call[0]).toHaveLength(13);
     expect(call[0]).toEqual(expect.arrayContaining([expect.objectContaining({ item_name: 'Estado de máquina de tracción y cables', status: 'na' })]));
   });
 });
@@ -541,6 +552,8 @@ describe('ServiceRecordForm — Modo edición: carga', () => {
     expect(screen.getByTestId('status-Botonera de cabina')).toHaveTextContent('needs_attention');
     expect(screen.getByTestId('note-Botonera de cabina')).toHaveTextContent('Falla');
     expect(screen.getByText('Estado de máquina de tracción y cables')).toBeInTheDocument();
+    expect(screen.getByText('Estado de control')).toBeInTheDocument();
+    expect(screen.getByText('Estado del sistema hidráulico')).toBeInTheDocument();
     expect(screen.getByTestId('status-Estado de máquina de tracción y cables')).toHaveTextContent('na');
   });
 
@@ -551,6 +564,8 @@ describe('ServiceRecordForm — Modo edición: carga', () => {
     });
     await waitFor(() => expect(screen.getByText('Estado de puertas')).toBeInTheDocument());
     expect(screen.queryByText('Estado de máquina de tracción y cables')).not.toBeInTheDocument();
+    expect(screen.queryByText('Estado de control')).not.toBeInTheDocument();
+    expect(screen.queryByText('Estado del sistema hidráulico')).not.toBeInTheDocument();
   });
 
   it('carga fotografías existentes', async () => {

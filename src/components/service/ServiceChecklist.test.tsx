@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import ServiceChecklist, { createDefaultChecklist, ensureTractionCablesItem, TRACTION_CABLES_ITEM } from './ServiceChecklist';
+import ServiceChecklist, { createDefaultChecklist, ensureTractionCablesItem, ensureLatestChecklistItems, TRACTION_CABLES_ITEM, CONTROL_ITEM, HYDRAULIC_ITEM } from './ServiceChecklist';
 
 vi.mock('lucide-react', () => ({
   CheckCircle: (props: Record<string, unknown>) => <svg data-testid="icon-check" {...props} />,
@@ -171,12 +171,14 @@ describe('createDefaultChecklist', () => {
 describe('ServiceChecklist — Máquina de tracción y cables', () => {
   it('incluye el control nuevo en el checklist para mantenimientos nuevos', () => {
     const items = createDefaultChecklist();
-    expect(items).toHaveLength(11);
+    expect(items).toHaveLength(13);
     expect(items.map(i => i.item_name)).toContain(TRACTION_CABLES_ITEM);
     const item = items.find(i => i.item_name === TRACTION_CABLES_ITEM);
     // Nunca marcar OK sin inspección.
     expect(item).toEqual({ item_name: TRACTION_CABLES_ITEM, status: 'na', notes: '' });
-    expect(items.filter(i => i.item_name !== TRACTION_CABLES_ITEM).every(i => i.status === 'ok')).toBe(true);
+    expect(items.filter(i => ![TRACTION_CABLES_ITEM, CONTROL_ITEM, HYDRAULIC_ITEM].includes(i.item_name)).every(i => i.status === 'ok')).toBe(true);
+    expect(items.find(i => i.item_name === CONTROL_ITEM)?.status).toBe('na');
+    expect(items.find(i => i.item_name === HYDRAULIC_ITEM)?.status).toBe('na');
   });
 
   it('el técnico puede marcar la máquina y los cables como Observado', () => {
@@ -218,5 +220,25 @@ describe('ServiceChecklist — Máquina de tracción y cables', () => {
     expect(screen.getByText(TRACTION_CABLES_ITEM)).toBeInTheDocument();
     expect(screen.getByText('Requiere intervención')).toBeInTheDocument();
     expect(screen.queryByTitle('OK')).not.toBeInTheDocument();
+  });
+});
+
+
+describe('Controles de control e hidráulica', () => {
+  it('incluye ambos controles sin certificarlos automáticamente', () => {
+    const items = createDefaultChecklist();
+    expect(items.find(i => i.item_name === CONTROL_ITEM)?.status).toBe('na');
+    expect(items.find(i => i.item_name === HYDRAULIC_ITEM)?.status).toBe('na');
+  });
+  it('incorpora controles en borradores sin alterar las evaluaciones previas ni duplicar', () => {
+    const old = [{ item_name: 'Estado de puertas', status: 'failed' as const, notes: 'Revisar' }];
+    const updated = ensureLatestChecklistItems(old);
+    expect(updated).toHaveLength(4);
+    expect(updated[0]).toEqual(old[0]);
+    expect(updated).toEqual(expect.arrayContaining([
+      { item_name: CONTROL_ITEM, status: 'na', notes: '' },
+      { item_name: HYDRAULIC_ITEM, status: 'na', notes: '' },
+    ]));
+    expect(ensureLatestChecklistItems(updated)).toBe(updated);
   });
 });
