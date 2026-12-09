@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import { SERVICE_STATUS_LABELS } from '@/config/constants';
-import { Search, FileText, Clock, CheckCircle, Plus } from 'lucide-react';
+import { Search, FileText, Clock, CheckCircle, Plus, CalendarDays } from 'lucide-react';
 import { formatDateOnlyEsAR } from '@/lib/dateUtils';
 import type { ServiceRecord } from '@/types/database';
 
@@ -64,6 +64,7 @@ export default function TechDashboard() {
             </Button>
           </Link>
           <p className="text-sm text-gray-600">Buscá el edificio o el código del ascensor para cargar un mantenimiento.</p>
+          <Link to="/tecnico/control-mensual" className="inline-flex items-center gap-2 rounded-lg border border-primary px-4 py-2 font-semibold text-primary hover:bg-primary/5"><CalendarDays size={18} /> Control mensual de edificios</Link>
         </div>
 
         {/* Stats */}

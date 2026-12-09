@@ -14,6 +14,8 @@ interface ServiceChecklistProps {
 }
 
 export const TRACTION_CABLES_ITEM = 'Estado de máquina de tracción y cables';
+export const CONTROL_ITEM = 'Estado de control';
+export const HYDRAULIC_ITEM = 'Estado del sistema hidráulico';
 
 const DEFAULT_CHECKLIST_ITEMS = [
   'Estado de puertas',
@@ -22,7 +24,9 @@ const DEFAULT_CHECKLIST_ITEMS = [
   'Nivelación',
   'Iluminación de cabina',
   'Sala de máquinas',
+  CONTROL_ITEM,
   TRACTION_CABLES_ITEM,
+  HYDRAULIC_ITEM,
   'Sistema de freno',
   'Ruidos o vibraciones',
   'Limpieza general',
@@ -75,9 +79,9 @@ export default function ServiceChecklist({ items, onChange, readOnly = false }: 
           <div className="flex items-center justify-between p-3 bg-gray-50">
             <div className="min-w-0">
               <span className="font-medium text-gray-700 text-sm">{item.item_name}</span>
-              {item.item_name === TRACTION_CABLES_ITEM && !readOnly && (
+              {[TRACTION_CABLES_ITEM, CONTROL_ITEM, HYDRAULIC_ITEM].includes(item.item_name) && !readOnly && (
                 <p className="text-xs text-gray-500 mt-1">
-                  Revisar el estado del conjunto. Seleccionar No aplica si el ascensor no utiliza máquina de tracción y cables.
+                  {item.item_name === TRACTION_CABLES_ITEM ? 'Revisar el estado del conjunto. Seleccionar No aplica si el ascensor no utiliza máquina de tracción y cables.' : item.item_name === HYDRAULIC_ITEM ? 'Revisar el sistema hidráulico. Usar No aplica si el equipo no es hidráulico.' : 'Evaluar el control; el resultado no se certifica automáticamente.'}
                 </p>
               )}
             </div>
@@ -143,7 +147,8 @@ export function createDefaultChecklist(): ChecklistItem[] {
     item_name,
     // No certificar una inspección de cables que el técnico aún no realizó.
     // Para ascensores hidráulicos, el técnico puede conservar "No aplica".
-    status: item_name === TRACTION_CABLES_ITEM ? 'na' as const : 'ok' as const,
+    status: [TRACTION_CABLES_ITEM, CONTROL_ITEM, HYDRAULIC_ITEM].includes(item_name)
+      ? 'na' as const : 'ok' as const,
     notes: '',
   }));
 }
@@ -157,4 +162,13 @@ export function ensureTractionCablesItem(items: ChecklistItem[]): ChecklistItem[
     return items;
   }
   return [...items, { item_name: TRACTION_CABLES_ITEM, status: 'na', notes: '' }];
+}
+
+/** Incorpora controles nuevos a borradores sin alterar evaluaciones anteriores. */
+export function ensureLatestChecklistItems(items: ChecklistItem[]): ChecklistItem[] {
+  const withTraction = ensureTractionCablesItem(items);
+  return [CONTROL_ITEM, HYDRAULIC_ITEM].reduce<ChecklistItem[]>((current, item_name) => {
+    if (current.some(item => item.item_name === item_name)) return current;
+    return [...current, { item_name, status: 'na', notes: '' }];
+  }, withTraction);
 }

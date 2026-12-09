@@ -1,18 +1,20 @@
 import { getInitials } from '@/lib/utils';
-import { Bell, Search } from 'lucide-react';
+import { Bell, Search, Menu } from 'lucide-react';
 
 interface HeaderProps {
   title: string;
+  onOpenMenu?: () => void;
   userName?: string;
   userEmail?: string;
   userRole?: string;
 }
 
-export default function Header({ title, userName = 'Usuario', userEmail, userRole }: HeaderProps) {
+export default function Header({ title, onOpenMenu, userName = 'Usuario', userEmail, userRole }: HeaderProps) {
   void userEmail; // Reserved for future tooltip
   return (
     <header className="h-14 2xl:h-16 bg-white border-b border-gray-200 flex items-center justify-between px-4 2xl:px-6">
-      <div className="min-w-0">
+      <div className="min-w-0 flex items-center gap-2">
+        <button type="button" aria-label="Abrir menú" onClick={onOpenMenu} className="lg:hidden shrink-0 rounded-lg p-2 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-primary"><Menu size={22} aria-hidden="true" /></button>
         <h1 className="text-lg 2xl:text-xl font-semibold text-gray-900 truncate">{title}</h1>
       </div>
 

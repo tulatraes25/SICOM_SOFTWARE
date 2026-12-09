@@ -12,7 +12,7 @@ import {
   deleteChecklistByServiceRecord,
 } from '@/services/serviceRecords.service';
 import { createAuditLog } from '@/services/audit.service';
-import ServiceChecklist, { createDefaultChecklist, ensureTractionCablesItem } from '@/components/service/ServiceChecklist';
+import ServiceChecklist, { createDefaultChecklist, ensureLatestChecklistItems } from '@/components/service/ServiceChecklist';
 import ServicePhotoUpload from '@/components/service/ServicePhotoUpload';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent } from '@/components/ui/Card';
@@ -102,7 +102,7 @@ export default function ServiceRecordForm() {
         // Solo los borradores editables incorporan el control nuevo.
         // Los registros enviados o aprobados mantienen el checklist original.
         setChecklist(record.status === 'draft'
-          ? ensureTractionCablesItem(savedItems)
+          ? ensureLatestChecklistItems(savedItems)
           : savedItems);
       }
       

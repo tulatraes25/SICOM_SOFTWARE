@@ -45,6 +45,7 @@ import UpdatePasswordPage from '@/pages/auth/UpdatePasswordPage';
 
 // Technician
 import TechDashboard from '@/pages/technician/TechDashboard';
+import MonthlyBuildingVisitsPage from '@/pages/technician/MonthlyBuildingVisitsPage';
 import TechnicianElevatorSearch from '@/pages/technician/TechnicianElevatorSearch';
 import ServiceRecordForm from '@/pages/technician/ServiceRecordForm';
 import ServiceRecordDetail from '@/pages/technician/ServiceRecordDetail';
@@ -251,6 +252,7 @@ export default function AppRouter() {
         <Route path="/actualizar-contrasena" element={<UpdatePasswordPage />} />
 
         {/* Technician routes */}
+        <Route path="/tecnico/control-mensual" element={<ProtectedRoute allowedRoles={['technician', 'admin']}><MonthlyBuildingVisitsPage /></ProtectedRoute>} />
         <Route
           path={ROUTES.TECH_DASHBOARD}
           element={
