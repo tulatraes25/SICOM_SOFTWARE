@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import Select from '@/components/ui/Select';
-import { createServiceOrder } from '@/services/serviceOrders.service';
+import { createServiceOrder, publishOpenServiceOrder } from '@/services/serviceOrders.service';
 import { SERVICE_ORDER_TYPE_LABELS, CLAIM_PRIORITY_LABELS } from '@/types/database';
 import type { Client, Building, Elevator } from '@/types/database';
 import { ArrowLeft, AlertCircle, Check } from 'lucide-react';
@@ -28,6 +28,8 @@ export default function ServiceOrderCreatePage() {
   const [priority, setPriority] = useState('normal');
   const [scheduledDate, setScheduledDate] = useState('');
   const [scheduledTime, setScheduledTime] = useState('');
+  const [publishToAll, setPublishToAll] = useState(true);
+  const [createdOrderId, setCreatedOrderId] = useState('');
   const [clients, setClients] = useState<Client[]>([]);
   const [buildings, setBuildings] = useState<Building[]>([]);
   const [elevators, setElevators] = useState<Elevator[]>([]);
@@ -86,10 +88,22 @@ export default function ServiceOrderCreatePage() {
         scheduled_date: scheduledDate || undefined,
         scheduled_time: scheduledTime || undefined,
       });
+      setCreatedOrderId(result.order_id);
+      if (publishToAll) {
+        try {
+          await publishOpenServiceOrder(result.order_id);
+        } catch (publishError) {
+          // Keep the created ID and disable resubmission: a retry must not create
+          // a duplicate case/order after publication failed or a response was lost.
+          setError('La orden fue creada, pero no se pudo confirmar su publicación: ' + (publishError instanceof Error ? publishError.message : 'error de conexión') + '. Abrí el detalle y usá «Publicar para todos los técnicos».');
+          setLoading(false);
+          return;
+        }
+      }
       navigate(`/admin/ordenes-servicio/${result.order_id}`, { replace: true });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error al crear la orden');
-      submitRef.current = false;
+      if (!createdOrderId) submitRef.current = false;
       setLoading(false);
     }
   };
@@ -118,9 +132,14 @@ export default function ServiceOrderCreatePage() {
               <Input label="Fecha programada" type="date" value={scheduledDate} onChange={(e) => setScheduledDate(e.target.value)} />
               <Input label="Hora programada" type="time" value={scheduledTime} onChange={(e) => setScheduledTime(e.target.value)} />
             </div>
+            <label className="flex items-start gap-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm">
+              <input type="checkbox" checked={publishToAll} onChange={(event) => setPublishToAll(event.target.checked)} aria-label="Publicar para todos los técnicos" className="mt-1" />
+              <span><strong>Publicar para todos los técnicos</strong><span className="block text-gray-600">La orden estará disponible para que uno o varios técnicos se sumen. Desmarcá para dejarla como borrador sin publicar.</span></span>
+            </label>
+            {createdOrderId && <button type="button" className="rounded-lg border border-primary p-3 text-primary" onClick={() => navigate(`/admin/ordenes-servicio/${createdOrderId}`)}>Abrir orden creada sin duplicarla</button>}
             <div className="flex justify-end gap-2 pt-4">
               <Button type="button" variant="outline" onClick={() => navigate('/admin/ordenes-servicio')}>Cancelar</Button>
-              <Button type="submit" disabled={loading}>{loading ? 'Creando...' : 'Crear Orden'}</Button>
+              <Button type="submit" disabled={loading || !!createdOrderId}>{loading ? 'Creando...' : 'Crear Orden'}</Button>
             </div>
           </form>
         </CardContent></Card>
