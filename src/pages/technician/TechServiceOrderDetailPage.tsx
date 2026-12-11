@@ -279,7 +279,7 @@ export default function TechServiceOrderDetailPage() {
       {editingProgress && <div role="presentation" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div role="dialog" aria-label="Editar avance enviado" aria-modal="true" className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-6">
         <h3 className="text-lg font-semibold mb-2">Editar avance enviado</h3>
         <p className="mb-4 text-sm text-gray-600">Podés corregir tus propios avances antes de completar la orden. Se conserva un historial auditable del texto anterior y su corrección.</p>
-        {error && <p role="alert" className="mb-3 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>
+        {error && <p role="alert" className="mb-3 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
         <label htmlFor="editProgressType" className="block text-sm font-medium mb-2">Tipo de avance</label>
         <select id="editProgressType" value={editType} onChange={e => setEditType(e.target.value)} className="w-full border rounded px-3 py-2 text-sm mb-3">
           <option value="update">Actualización</option><option value="diagnostic">Diagnóstico</option><option value="material_needed">Material necesario</option><option value="waiting_client">Esperando al cliente</option><option value="waiting_parts">Esperando repuestos</option><option value="safety_stop">Detención por seguridad</option><option value="completion_note">Nota de finalización</option>
