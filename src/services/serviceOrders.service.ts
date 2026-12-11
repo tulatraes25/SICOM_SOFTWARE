@@ -36,7 +36,14 @@ export interface ServiceOrderProgress {
   note: string;
   progress_type: string;
   created_at: string;
+  edited_at?: string | null;
   tech?: { full_name: string } | null;
+}
+
+export interface ServiceOrderProgressDraft {
+  note: string;
+  progress_type: string;
+  updated_at: string;
 }
 
 export interface ServiceOrderEvent {
@@ -203,6 +210,42 @@ export async function requestCorrections(orderId: string, notes: string): Promis
 export async function addProgress(orderId: string, note: string, progressType: string = 'update'): Promise<void> {
   const { data, error } = await supabase.rpc('add_service_order_progress', {
     p_order_id: orderId, p_note: note, p_progress_type: progressType,
+  });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+}
+
+
+/** Own draft is private to the technician, and never becomes report content before publication. */
+export async function getMyOrderProgressDraft(orderId: string): Promise<ServiceOrderProgressDraft | null> {
+  const { data, error } = await supabase.from('service_order_progress_drafts')
+    .select('note, progress_type, updated_at')
+    .eq('service_order_id', orderId).maybeSingle();
+  if (error) throw error;
+  return (data || null) as ServiceOrderProgressDraft | null;
+}
+
+export async function saveOrderProgressDraft(orderId: string, note: string, progressType: string): Promise<void> {
+  const { data, error } = await supabase.rpc('save_service_order_progress_draft', {
+    p_order_id: orderId, p_note: note, p_progress_type: progressType,
+  });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+}
+
+export async function discardOrderProgressDraft(orderId: string): Promise<void> {
+  const { data, error } = await supabase.rpc('discard_service_order_progress_draft', { p_order_id: orderId });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+}
+
+/** Optimistic concurrency: reject a stale edit and keep its full previous value in audit. */
+export async function editOrderProgress(
+  progressId: string, originalNote: string, originalType: string, note: string, progressType: string,
+): Promise<void> {
+  const { data, error } = await supabase.rpc('edit_service_order_progress', {
+    p_progress_id: progressId, p_expected_note: originalNote,
+    p_expected_type: originalType, p_note: note, p_progress_type: progressType,
   });
   if (error) throw error;
   if (data?.error) throw new Error(data.error);
