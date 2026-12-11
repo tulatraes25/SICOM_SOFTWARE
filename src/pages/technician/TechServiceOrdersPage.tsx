@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
-import { listMyServiceOrders } from '@/services/serviceOrders.service';
+import { listMyServiceOrders, joinOpenServiceOrder } from '@/services/serviceOrders.service';
 import type { ServiceOrderWithRelations } from '@/services/serviceOrders.service';
 import { CLAIM_PRIORITY_LABELS } from '@/types/database';
 import { Eye, Play, CheckCircle, AlertCircle, RefreshCw } from 'lucide-react';
@@ -21,6 +21,7 @@ export default function TechServiceOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [userId, setUserId] = useState('');
+  const [joiningId, setJoiningId] = useState<string | null>(null);
 
   useEffect(() => { supabase.auth.getUser().then(({ data }) => { if (data.user) setUserId(data.user.id); }); }, []);
   useEffect(() => { if (userId) loadOrders(); }, [userId]);
@@ -34,10 +35,20 @@ export default function TechServiceOrdersPage() {
     finally { setLoading(false); }
   };
 
-  const assigned = orders.filter(o => o.status === 'assigned');
-  const inProgress = orders.filter(o => o.status === 'in_progress');
-  const changesRequested = orders.filter(o => o.status === 'changes_requested');
-  const pending = assigned.length + inProgress.length + changesRequested.length;
+  const isMember = (o: ServiceOrderWithRelations) => o.technicians?.some(t => t.technician?.id === userId) || false;
+  const available = orders.filter(o => o.open_to_all && !isMember(o) && ['ready','assigned','in_progress','visited','changes_requested'].includes(o.status));
+  const assigned = orders.filter(o => o.status === 'assigned' && isMember(o));
+  const inProgress = orders.filter(o => o.status === 'in_progress' && isMember(o));
+  const changesRequested = orders.filter(o => o.status === 'changes_requested' && isMember(o));
+  const pending = available.length + assigned.length + inProgress.length + changesRequested.length;
+
+  const join = async (id: string) => {
+    if (joiningId) return;
+    setJoiningId(id); setError('');
+    try { await joinOpenServiceOrder(id); await loadOrders(); }
+    catch (err: unknown) { setError(err instanceof Error ? err.message : 'No se pudo incorporar a la orden'); }
+    finally { setJoiningId(null); }
+  };
 
   const renderCard = (order: ServiceOrderWithRelations) => {
     const p = PRIORITY_STYLE[order.priority] || PRIORITY_STYLE.normal;
@@ -66,13 +77,16 @@ export default function TechServiceOrdersPage() {
         <p className="text-sm text-gray-700 mb-2">{order.subject}</p>
         {order.scheduled_date && <p className="text-xs text-gray-500 mb-2">📅 {new Date(order.scheduled_date).toLocaleDateString('es-AR')}{order.scheduled_time ? ` ${order.scheduled_time}` : ''}</p>}
         <div className="flex gap-2">
-          {order.status === 'assigned' && (
+          {order.open_to_all && !isMember(order) && (
+            <Button size="sm" disabled={!!joiningId} onClick={() => void join(order.id)}><Play size={14} className="mr-1" /> Participar en esta orden</Button>
+          )}
+          {order.status === 'assigned' && isMember(order) && (
             <Link to={`/tecnico/ordenes/${order.id}`}><Button size="sm"><Play size={14} className="mr-1" /> Comenzar trabajo</Button></Link>
           )}
-          {order.status === 'changes_requested' && (
+          {order.status === 'changes_requested' && isMember(order) && (
             <Link to={`/tecnico/ordenes/${order.id}`}><Button size="sm"><Play size={14} className="mr-1" /> Retomar trabajo</Button></Link>
           )}
-          {order.status === 'in_progress' && (
+          {order.status === 'in_progress' && isMember(order) && (
             <Link to={`/tecnico/ordenes/${order.id}`}><Button size="sm"><Play size={14} className="mr-1" /> Continuar</Button></Link>
           )}
           <Link to={`/tecnico/ordenes/${order.id}`}><Button size="sm" variant="outline"><Eye size={14} className="mr-1" /> Ver</Button></Link>
@@ -82,12 +96,12 @@ export default function TechServiceOrdersPage() {
   };
 
   return (
-    <DashboardLayout role="technician" title="Mis Órdenes">
+    <DashboardLayout role="technician" title="Órdenes de servicio">
       <div className="space-y-4 2xl:space-y-6">
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center">
-            <p className="text-xl 2xl:text-2xl font-bold text-blue-700">{assigned.length}</p>
-            <p className="text-xs text-blue-600">Nuevas</p>
+            <p className="text-xl 2xl:text-2xl font-bold text-blue-700">{assigned.length + available.length}</p>
+            <p className="text-xs text-blue-600">Nuevas / disponibles</p>
           </div>
           <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 text-center">
             <p className="text-xl 2xl:text-2xl font-bold text-yellow-700">{inProgress.length}</p>
@@ -102,8 +116,9 @@ export default function TechServiceOrdersPage() {
         {error && <div role="alert" className="p-3 bg-danger/10 border border-danger/30 rounded text-danger text-sm flex items-center justify-between"><span className="flex items-center gap-2"><AlertCircle size={16} /> {error}</span><Button size="sm" variant="outline" onClick={loadOrders}><RefreshCw size={14} /></Button></div>}
 
         {loading ? <div className="flex justify-center py-12"><div className="w-8 h-8 border-4 border-secondary border-t-transparent rounded-full animate-spin" /></div>
-        : pending === 0 && !error ? <div className="text-center py-12"><CheckCircle size={48} className="mx-auto text-success mb-4" /><p className="text-lg font-medium text-gray-900">No tenés órdenes pendientes</p><p className="text-sm text-gray-500">Las nuevas asignaciones aparecerán aquí.</p></div>
+        : pending === 0 && !error ? <div className="text-center py-12"><CheckCircle size={48} className="mx-auto text-success mb-4" /><p className="text-lg font-medium text-gray-900">No tenés órdenes pendientes</p><p className="text-sm text-gray-500">Las órdenes abiertas para todos aparecerán aquí.</p></div>
         : <div className="space-y-4 2xl:space-y-6">
+            {available.length > 0 && <div><h3 className="text-sm font-bold text-blue-700 uppercase tracking-wide mb-3">Órdenes disponibles ({available.length})</h3><div className="grid grid-cols-1 md:grid-cols-2 gap-3">{available.map(renderCard)}</div></div>}
             {changesRequested.length > 0 && <div><h3 className="text-sm font-bold text-red-700 uppercase tracking-wide mb-3">Correcciones Solicitadas ({changesRequested.length})</h3><div className="grid grid-cols-1 md:grid-cols-2 gap-3">{changesRequested.map(renderCard)}</div></div>}
             {assigned.length > 0 && <div><h3 className="text-sm font-bold text-blue-700 uppercase tracking-wide mb-3">Nuevas Órdenes ({assigned.length})</h3><div className="grid grid-cols-1 md:grid-cols-2 gap-3">{assigned.map(renderCard)}</div></div>}
             {inProgress.length > 0 && <div><h3 className="text-sm font-bold text-yellow-700 uppercase tracking-wide mb-3">En Ejecución ({inProgress.length})</h3><div className="grid grid-cols-1 md:grid-cols-2 gap-3">{inProgress.map(renderCard)}</div></div>}
