@@ -92,7 +92,7 @@ export async function listMyServiceOrders(_userId: string): Promise<ServiceOrder
       technician:profiles!service_order_technicians_technician_id_fkey(id, full_name),
       is_lead, assigned_at
     )
-  `).in('status', ['ready','assigned','in_progress','visited','changes_requested'])
+  `).in('status', ['ready','assigned','in_progress','visited','changes_requested','completed'])
     .order('created_at', { ascending: false }).limit(500);
   if (error) throw error;
   return (data || []) as unknown as ServiceOrderWithRelations[];
@@ -270,6 +270,13 @@ export async function publishOpenServiceOrder(orderId: string): Promise<void> {
 /** Incorporación auditada y atómica, compatible con varios técnicos por orden. */
 export async function joinOpenServiceOrder(orderId: string): Promise<void> {
   const { data, error } = await supabase.rpc('join_open_service_order', { p_order_id: orderId });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+}
+
+/** Administración puede compartir una orden activa conservando sus técnicos existentes. */
+export async function shareActiveServiceOrder(orderId: string): Promise<void> {
+  const { data, error } = await supabase.rpc('share_active_service_order', { p_order_id: orderId });
   if (error) throw error;
   if (data?.error) throw new Error(data.error);
 }
