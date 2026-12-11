@@ -33,6 +33,7 @@ const EVENT_LABELS: Record<string, string> = {
   order_started: 'Trabajo iniciado',
   visit_registered: 'Visita registrada',
   progress_added: 'Avance registrado',
+  progress_edited: 'Avance corregido (historial conservado)',
   order_completed: 'Trabajo completado', order_cancelled: 'Orden cancelada',
   order_reopened: 'Orden reabierta', order_approved: 'Orden aprobada',
   corrections_requested: 'Correcciones solicitadas',
@@ -231,7 +232,7 @@ export default function ServiceOrderDetailPage() {
                 <div className="space-y-2">{progress.map((p) => (
                   <div key={p.id} className="p-3 border rounded text-sm">
                     <p className="font-medium">{p.note}</p>
-                    <p className="text-xs text-gray-500 mt-1">{p.tech?.full_name || 'Técnico'} — {new Date(p.created_at).toLocaleString('es-AR')}</p>
+                    <p className="text-xs text-gray-500 mt-1">{p.tech?.full_name || 'Técnico'} — {new Date(p.created_at).toLocaleString('es-AR')}{p.edited_at ? ' · corregido ' + new Date(p.edited_at).toLocaleString('es-AR') : ''}</p>
                     {p.progress_type && <Badge variant="info" className="mt-1">{p.progress_type}</Badge>}
                   </div>
                 ))}</div>

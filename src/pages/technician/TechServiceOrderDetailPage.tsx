@@ -4,7 +4,7 @@ import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
-import { getServiceOrder, startOrder, completeOrder, addProgress, getOrderProgress, getOrderEvents, joinOpenServiceOrder } from '@/services/serviceOrders.service';
+import { getServiceOrder, startOrder, completeOrder, addProgress, getOrderProgress, getOrderEvents, joinOpenServiceOrder, getMyOrderProgressDraft, saveOrderProgressDraft, discardOrderProgressDraft, editOrderProgress } from '@/services/serviceOrders.service';
 import type { ServiceOrderEvent, ServiceOrderProgress } from '@/services/serviceOrders.service';
 import { SERVICE_ORDER_STATUS_LABELS, SERVICE_ORDER_TYPE_LABELS, CLAIM_PRIORITY_LABELS } from '@/types/database';
 import type { ServiceOrder } from '@/types/database';
@@ -24,6 +24,7 @@ const EVENT_LABELS: Record<string, string> = {
   order_completed: 'Trabajo completado', corrections_requested: 'Correcciones solicitadas',
   order_reopened: 'Trabajo retomado', order_approved: 'Orden aprobada',
   order_cancelled: 'Orden cancelada', team_access_enabled: 'Orden habilitada para el equipo',
+  progress_edited: 'Avance corregido con historial',
 };
 
 export default function TechServiceOrderDetailPage() {
@@ -38,6 +39,12 @@ export default function TechServiceOrderDetailPage() {
   const [showProgressModal, setShowProgressModal] = useState(false);
   const [progressNote, setProgressNote] = useState('');
   const [progressType, setProgressType] = useState('update');
+  const [draftLoading, setDraftLoading] = useState(false);
+  const [hasDraft, setHasDraft] = useState(false);
+  const [draftSavedMessage, setDraftSavedMessage] = useState('');
+  const [editingProgress, setEditingProgress] = useState<ServiceOrderProgress | null>(null);
+  const [editNote, setEditNote] = useState('');
+  const [editType, setEditType] = useState('update');
   const [showCompleteModal, setShowCompleteModal] = useState(false);
   const [completionSummary, setCompletionSummary] = useState('');
   const [userId, setUserId] = useState('');
@@ -57,13 +64,76 @@ export default function TechServiceOrderDetailPage() {
     } catch (err: unknown) { setError(err instanceof Error ? err.message : 'Error'); } finally { setLoading(false); }
   };
 
-  const handleAction = async (action: () => Promise<void>) => {
-    if (actionRef.current) return;
+  const handleAction = async (action: () => Promise<void>): Promise<boolean> => {
+    if (actionRef.current) return false;
     actionRef.current = true;
     setActionLoading(true); setError('');
-    try { await action(); await loadData(); }
-    catch (err: unknown) { setError(err instanceof Error ? err.message : 'Error'); }
+    try { await action(); await loadData(); return true; }
+    catch (err: unknown) { setError(err instanceof Error ? err.message : 'Error'); return false; }
     finally { actionRef.current = false; setActionLoading(false); }
+  };
+
+  const openProgressEditor = async () => {
+    if (!id || draftLoading) return;
+    setShowProgressModal(true);
+    setDraftLoading(true);
+    setDraftSavedMessage('');
+    setError('');
+    setProgressNote('');
+    setProgressType('update');
+    setHasDraft(false);
+    try {
+      const saved = await getMyOrderProgressDraft(id);
+      setProgressNote(saved?.note || '');
+      setProgressType(saved?.progress_type || 'update');
+      setHasDraft(Boolean(saved));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'No se pudo recuperar el borrador.');
+      setShowProgressModal(false);
+    } finally { setDraftLoading(false); }
+  };
+
+  const submitProgress = async () => {
+    if (!id) return;
+    if (await handleAction(() => addProgress(id, progressNote, progressType))) {
+      setHasDraft(false);
+      setDraftSavedMessage('');
+      setProgressNote('');
+      setShowProgressModal(false);
+    }
+  };
+
+  const saveProgressDraft = async () => {
+    if (!id) return;
+    if (await handleAction(() => saveOrderProgressDraft(id, progressNote, progressType))) {
+      setHasDraft(true);
+      setDraftSavedMessage('Borrador guardado. Podés seguir editándolo antes de enviarlo.');
+    }
+  };
+
+  const discardProgressDraft = async () => {
+    if (!id || !window.confirm('¿Descartar este borrador?')) return;
+    if (await handleAction(() => discardOrderProgressDraft(id))) {
+      setProgressNote(''); setProgressType('update');
+      setHasDraft(false); setDraftSavedMessage('');
+      setShowProgressModal(false);
+    }
+  };
+
+  const openEditProgress = (p: ServiceOrderProgress) => {
+    setEditingProgress(p);
+    setEditNote(p.note);
+    setEditType(p.progress_type);
+    setError('');
+  };
+
+  const submitEditedProgress = async () => {
+    if (!editingProgress) return;
+    if (await handleAction(() => editOrderProgress(
+      editingProgress.id, editingProgress.note, editingProgress.progress_type, editNote, editType,
+    ))) {
+      setEditingProgress(null);
+    }
   };
 
   if (loading) return <DashboardLayout role="technician" title="Orden"><div className="flex justify-center py-12"><div className="w-8 h-8 border-4 border-secondary border-t-transparent rounded-full animate-spin" /></div></DashboardLayout>;
@@ -82,7 +152,7 @@ export default function TechServiceOrderDetailPage() {
 
   const canStart = (order.status === 'assigned' || isChangesRequested) && isAssigned;
   const canComplete = ['in_progress', 'visited'].includes(order.status) && myAssignment?.is_lead === true;
-  const canProgress = ['in_progress', 'visited'].includes(order.status) && isAssigned;
+  const canProgress = ['in_progress', 'visited', 'changes_requested'].includes(order.status) && isAssigned;
 
   return (
     <DashboardLayout role="technician" title={`Orden ${numLabel}`}>
@@ -99,7 +169,7 @@ export default function TechServiceOrderDetailPage() {
             {isAssigned && ['assigned','in_progress','visited','changes_requested','completed'].includes(order.status) && <a href={`#work-evidence-service_order-${order.id}`} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 font-semibold text-white">📷 Agregar fotos</a>}
             {canJoin && <Button onClick={() => handleAction(() => joinOpenServiceOrder(id!))} disabled={actionLoading}>Participar en esta orden</Button>}
             {canStart && <Button onClick={() => handleAction(() => startOrder(id!))} disabled={actionLoading}><Play size={16} className="mr-2" /> {isChangesRequested ? 'Retomar' : 'Comenzar'} trabajo</Button>}
-            {canProgress && <Button onClick={() => setShowProgressModal(true)}>Registrar Avance</Button>}
+            {canProgress && <Button onClick={() => void openProgressEditor()} disabled={draftLoading}>Registrar Avance</Button>}
             {canComplete && <Button onClick={() => { setCompletionSummary(order.completion_summary || progress[progress.length - 1]?.note || ''); setShowCompleteModal(true); }}><CheckCircle size={16} className="mr-2" /> Completar</Button>}
             {isCompleted && <Button onClick={() => navigate('/tecnico/ordenes')}>Volver a Mis Órdenes</Button>}
           </div>
@@ -142,7 +212,10 @@ export default function TechServiceOrderDetailPage() {
                 <div className="space-y-2">{progress.map((p) => (
                   <div key={p.id} className="p-3 border rounded text-sm">
                     <p className="font-medium">{p.note}</p>
-                    <p className="text-xs text-gray-500 mt-1">{p.tech?.full_name || 'Técnico'} — {new Date(p.created_at).toLocaleString('es-AR')}</p>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs text-gray-500">{p.tech?.full_name || 'Técnico'} — {new Date(p.created_at).toLocaleString('es-AR')}{p.edited_at ? ' · corregido el ' + new Date(p.edited_at).toLocaleString('es-AR') : ''}</p>
+                      {canProgress && p.technician_id === userId && <Button size="sm" variant="outline" onClick={() => openEditProgress(p)}>Editar avance</Button>}
+                    </div>
                   </div>
                 ))}</div>
               </CardContent></Card>
@@ -180,13 +253,44 @@ export default function TechServiceOrderDetailPage() {
         </div>
       </div>
 
-      {showProgressModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div className="bg-white rounded-xl max-w-md w-full p-6">
-        <h3 className="text-lg font-semibold mb-4">Registrar Avance</h3>
-        <select className="w-full border rounded px-3 py-2 text-sm mb-3" value={progressType} onChange={(e) => setProgressType(e.target.value)}>
-          <option value="update">Actualización</option><option value="diagnostic">Diagnóstico</option><option value="material_needed">Material necesario</option><option value="completion_note">Nota de finalización</option>
+      {showProgressModal && <div role="presentation" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div role="dialog" aria-label="Registrar avance y borrador" aria-modal="true" className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-6">
+        <h3 className="text-lg font-semibold mb-2">Registrar Avance</h3>
+        <p className="mb-4 text-sm text-gray-600">Podés guardar un borrador para corregirlo después. El avance no se incorpora al informe hasta que pulses «Enviar avance».</p>
+        {error && <p role="alert" className="mb-3 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+        {draftLoading ? <p role="status">Cargando borrador...</p> : <>
+          <label className="block text-sm font-medium mb-2" htmlFor="progressType">Tipo de avance</label>
+          <select id="progressType" className="w-full border rounded px-3 py-2 text-sm mb-3" value={progressType} onChange={(e) => { setProgressType(e.target.value); setDraftSavedMessage(''); }}>
+            <option value="update">Actualización</option><option value="diagnostic">Diagnóstico</option><option value="material_needed">Material necesario</option><option value="waiting_client">Esperando al cliente</option><option value="waiting_parts">Esperando repuestos</option><option value="safety_stop">Detención por seguridad</option><option value="completion_note">Nota de finalización</option>
+          </select>
+          <label className="block text-sm font-medium mb-2" htmlFor="progressNote">Descripción de las tareas</label>
+          <textarea id="progressNote" aria-label="Descripción de avance" className="w-full border rounded px-3 py-2 text-sm resize-y" rows={5} maxLength={2000} value={progressNote} onChange={(e) => { setProgressNote(e.target.value); setDraftSavedMessage(''); }} placeholder="Describí lo realizado..." />
+          <p className="text-xs text-gray-500 mt-1">{progressNote.length}/2000 caracteres</p>
+          {hasDraft && <p className="text-sm text-amber-700 mt-2">Tenés un borrador guardado que todavía no fue enviado.</p>}
+          {draftSavedMessage && <p role="status" className="text-sm text-green-700 mt-2">{draftSavedMessage}</p>}
+          <div className="flex flex-wrap justify-end gap-2 mt-4">
+            <Button variant="outline" onClick={() => setShowProgressModal(false)} disabled={actionLoading}>Volver</Button>
+            {hasDraft && <Button variant="outline" onClick={() => void discardProgressDraft()} disabled={actionLoading}>Descartar borrador</Button>}
+            <Button variant="outline" onClick={() => void saveProgressDraft()} disabled={!progressNote.trim() || actionLoading}>Guardar borrador</Button>
+            <Button onClick={() => void submitProgress()} disabled={!progressNote.trim() || actionLoading}>Enviar avance</Button>
+          </div>
+        </>}
+      </div></div>}
+
+      {editingProgress && <div role="presentation" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div role="dialog" aria-label="Editar avance enviado" aria-modal="true" className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-6">
+        <h3 className="text-lg font-semibold mb-2">Editar avance enviado</h3>
+        <p className="mb-4 text-sm text-gray-600">Podés corregir tus propios avances antes de completar la orden. Se conserva un historial auditable del texto anterior y su corrección.</p>
+        {error && <p role="alert" className="mb-3 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+        <label htmlFor="editProgressType" className="block text-sm font-medium mb-2">Tipo de avance</label>
+        <select id="editProgressType" value={editType} onChange={e => setEditType(e.target.value)} className="w-full border rounded px-3 py-2 text-sm mb-3">
+          <option value="update">Actualización</option><option value="diagnostic">Diagnóstico</option><option value="material_needed">Material necesario</option><option value="waiting_client">Esperando al cliente</option><option value="waiting_parts">Esperando repuestos</option><option value="safety_stop">Detención por seguridad</option><option value="completion_note">Nota de finalización</option>
         </select>
-        <textarea className="w-full border rounded px-3 py-2 text-sm resize-none" rows={3} value={progressNote} onChange={(e) => setProgressNote(e.target.value)} placeholder="Descripción..." />
-        <div className="flex justify-end gap-2 mt-4"><Button variant="outline" onClick={() => setShowProgressModal(false)}>Cancelar</Button><Button onClick={() => handleAction(() => addProgress(id!, progressNote, progressType)).then(() => { setShowProgressModal(false); setProgressNote(''); })} disabled={!progressNote.trim() || actionLoading}>Registrar</Button></div>
+        <label htmlFor="editProgressNote" className="block text-sm font-medium mb-2">Descripción corregida</label>
+        <textarea id="editProgressNote" aria-label="Descripción corregida" value={editNote} onChange={e => setEditNote(e.target.value)} maxLength={2000} rows={5} className="w-full border rounded px-3 py-2 text-sm resize-y" />
+        <p className="text-xs text-gray-500 mt-1">{editNote.length}/2000 caracteres</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setEditingProgress(null)} disabled={actionLoading}>Cancelar</Button>
+          <Button onClick={() => void submitEditedProgress()} disabled={!editNote.trim() || actionLoading}>Guardar corrección</Button>
+        </div>
       </div></div>}
 
       {showCompleteModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div className="bg-white rounded-xl max-w-md w-full p-6">
@@ -203,7 +307,7 @@ export default function TechServiceOrderDetailPage() {
         <div className="flex justify-end gap-2 mt-4">
           <Button variant="outline" onClick={() => { setShowCompleteModal(false); setCompletionSummary(''); }}>Cancelar</Button>
           <Button
-            onClick={() => handleAction(() => completeOrder(id!, completionSummary).then(() => { setShowCompleteModal(false); setCompletionSummary(''); }))}
+            onClick={() => void (async () => { if (await handleAction(() => completeOrder(id!, completionSummary))) { setShowCompleteModal(false); setCompletionSummary(''); } })()}
             disabled={completionSummary.trim().length < 5 || actionLoading}
           >
             Confirmar finalización
