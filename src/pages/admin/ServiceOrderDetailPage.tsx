@@ -5,7 +5,7 @@ import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
-import { getServiceOrder, assignTechnician, cancelOrder, approveOrder, requestCorrections, getOrderEvents, getOrderProgress, addProgress, generateOrderPDF, getOrderPDFUrl, publishOpenServiceOrder } from '@/services/serviceOrders.service';
+import { getServiceOrder, assignTechnician, cancelOrder, approveOrder, requestCorrections, getOrderEvents, getOrderProgress, addProgress, generateOrderPDF, getOrderPDFUrl, publishOpenServiceOrder, shareActiveServiceOrder } from '@/services/serviceOrders.service';
 import type { ServiceOrderEvent, ServiceOrderProgress } from '@/services/serviceOrders.service';
 import ServiceOrderReportPDF from '@/components/pdf/ServiceOrderReportPDF';
 import SendOrderEmailModal from '@/components/serviceOrders/SendOrderEmailModal';
@@ -166,6 +166,7 @@ export default function ServiceOrderDetailPage() {
   const canAssign = ['draft', 'ready', 'assigned'].includes(order.status);
   const assignedTech = order.technicians?.[0];
   const canPublishOpen = ['draft','ready'].includes(order.status) && !order.open_to_all && !assignedTech;
+  const canShareActive = ['ready','assigned','in_progress','visited','changes_requested'].includes(order.status) && !order.open_to_all && !!assignedTech;
 
   return (
     <DashboardLayout role="admin" title={`Orden ${numLabel}`}>
@@ -181,6 +182,7 @@ export default function ServiceOrderDetailPage() {
           <div className="flex gap-2 flex-wrap">
             {canAssign && !order.open_to_all && <Button onClick={openAssignModal}>Asignar técnico</Button>}
             {canPublishOpen && <Button variant="outline" onClick={() => void handleAction(() => publishOpenServiceOrder(id!))} disabled={actionLoading}>Publicar para todos los técnicos</Button>}
+            {canShareActive && <Button variant="outline" onClick={() => void handleAction(() => shareActiveServiceOrder(id!))} disabled={actionLoading}>Compartir orden con el equipo</Button>}
             {isReviewable && <>
               <Button variant="outline" onClick={() => setShowCorrectionsModal(true)}>Solicitar correcciones</Button>
               <Button onClick={() => setShowApproveModal(true)}>Aprobar orden</Button>
@@ -222,7 +224,7 @@ export default function ServiceOrderDetailPage() {
               {order.reviewer_notes && <div className="p-3 bg-warning/5 border border-warning/20 rounded"><span className="text-gray-500">Observaciones del revisor:</span><p className="mt-1">{order.reviewer_notes}</p></div>}
             </CardContent></Card>
 
-            <WorkEvidencePanel entityType="service_order" entityId={order.id} canUpload={['ready','assigned','in_progress','visited','changes_requested'].includes(order.status)} />
+            <WorkEvidencePanel entityType="service_order" entityId={order.id} canUpload={['ready','assigned','in_progress','visited','changes_requested','completed'].includes(order.status)} uploadUnavailableMessage="Esta orden no acepta fotografías nuevas porque está en borrador, aprobada o cancelada. Las fotos anteriores siguen disponibles." />
 
             {progress.length > 0 && (
               <Card><CardHeader><h3 className="font-semibold">Avances</h3></CardHeader><CardContent>
