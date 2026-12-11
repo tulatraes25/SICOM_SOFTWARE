@@ -92,13 +92,47 @@ CREATE POLICY work_evidence_download ON storage.objects FOR SELECT TO authentica
     AND (
       EXISTS (SELECT 1 FROM public.work_evidence_photos ep WHERE ep.storage_path=name)
       OR (owner_id=(SELECT auth.uid())::text
-        AND NOT EXISTS (SELECT 1 FROM public.work_evidence_photos ep WHERE ep.storage_path=name))
+        AND (
+          EXISTS (SELECT 1 FROM public.profiles p
+            WHERE p.id=(SELECT auth.uid()) AND p.role IN ('admin','supervisor')
+              AND p.active=true AND coalesce(p.is_active,true)=true)
+          OR ((storage.foldername(name))[1]='claim' AND EXISTS (
+            SELECT 1 FROM public.claims c
+            WHERE c.id::text=(storage.foldername(name))[2]
+              AND c.assigned_to=(SELECT auth.uid())
+              AND c.status IN ('assigned','in_progress','visited','resolved')
+          ))
+          OR ((storage.foldername(name))[1]='service_order' AND EXISTS (
+            SELECT 1 FROM public.service_orders so
+            JOIN public.service_order_technicians st ON st.service_order_id=so.id
+            WHERE so.id::text=(storage.foldername(name))[2]
+              AND st.technician_id=(SELECT auth.uid())
+          ))
+        ))
     )
   );
 DROP POLICY IF EXISTS work_evidence_cleanup ON storage.objects;
 CREATE POLICY work_evidence_cleanup ON storage.objects FOR DELETE TO authenticated
   USING (
     bucket_id='work-evidence' AND owner_id=(SELECT auth.uid())::text
+    AND created_at > now() - interval '2 hours'
+    AND (
+      EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=(SELECT auth.uid())
+        AND p.role IN ('admin','supervisor') AND p.active=true
+        AND coalesce(p.is_active,true)=true)
+      OR ((storage.foldername(name))[1]='claim' AND EXISTS (
+        SELECT 1 FROM public.claims c WHERE c.id::text=(storage.foldername(name))[2]
+          AND c.assigned_to=(SELECT auth.uid())
+          AND c.status IN ('assigned','in_progress','visited')
+      ))
+      OR ((storage.foldername(name))[1]='service_order' AND EXISTS (
+        SELECT 1 FROM public.service_orders so
+        JOIN public.service_order_technicians st ON st.service_order_id=so.id
+        WHERE so.id::text=(storage.foldername(name))[2]
+          AND st.technician_id=(SELECT auth.uid())
+          AND so.status IN ('assigned','in_progress','visited','changes_requested')
+      ))
+    )
     AND NOT EXISTS (SELECT 1 FROM public.work_evidence_photos ep WHERE ep.storage_path=name)
   );
 
