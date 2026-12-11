@@ -14,6 +14,7 @@ export interface ServiceOrderWithRelations {
   building_id: string | null;
   elevator_id: string | null;
   order_date: string | null;
+  open_to_all?: boolean;
   work_requested: string | null;
   completion_summary: string | null;
   reviewer_notes: string | null;
@@ -80,35 +81,19 @@ export async function listServiceOrders(filters?: {
   return { data: data || [], count: count || 0 };
 }
 
-export async function listMyServiceOrders(userId: string): Promise<ServiceOrderWithRelations[]> {
-  // Step 1: Get order IDs where user is assigned
-  const { data: assignments, error: assignError } = await supabase
-    .from('service_order_technicians')
-    .select('service_order_id')
-    .eq('technician_id', userId);
-
-  if (assignError) throw assignError;
-  if (!assignments || assignments.length === 0) return [];
-
-  const orderIds = assignments.map(a => a.service_order_id);
-
-  // Step 2: Fetch those orders with relations
-  const { data, error } = await supabase
-    .from('service_orders')
-    .select(`
-      id, status, subject, priority, scheduled_date, scheduled_time, order_type,
-      service_case:service_cases(case_number, numbering_mode),
-      client:clients(name, code),
-      building:buildings(name, code),
-      elevator:elevators(code),
-      technicians:service_order_technicians(
-        technician:profiles!service_order_technicians_technician_id_fkey(id, full_name),
-        is_lead, assigned_at
-      )
-    `)
-    .in('id', orderIds)
-    .order('created_at', { ascending: false });
-
+/** Los técnicos ven sus asignaciones y las órdenes explícitamente abiertas para todos.
+ * La seguridad de selección se aplica en Supabase mediante RLS. */
+export async function listMyServiceOrders(_userId: string): Promise<ServiceOrderWithRelations[]> {
+  const { data, error } = await supabase.from('service_orders').select(`
+    id, status, open_to_all, subject, priority, scheduled_date, scheduled_time, order_type,
+    service_case:service_cases(case_number, numbering_mode),
+    client:clients(name, code), building:buildings(name, code), elevator:elevators(code),
+    technicians:service_order_technicians(
+      technician:profiles!service_order_technicians_technician_id_fkey(id, full_name),
+      is_lead, assigned_at
+    )
+  `).in('status', ['ready','assigned','in_progress','visited','changes_requested'])
+    .order('created_at', { ascending: false }).limit(500);
   if (error) throw error;
   return (data || []) as unknown as ServiceOrderWithRelations[];
 }
@@ -273,4 +258,18 @@ export async function getOrderPDFUrl(storagePath: string): Promise<string | null
     .from('service-order-reports')
     .createSignedUrl(storagePath, 3600);
   return data?.signedUrl || null;
+}
+
+/** Publica la orden para que todos los técnicos activos puedan sumarse. */
+export async function publishOpenServiceOrder(orderId: string): Promise<void> {
+  const { data, error } = await supabase.rpc('publish_open_service_order', { p_order_id: orderId });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+}
+
+/** Incorporación auditada y atómica, compatible con varios técnicos por orden. */
+export async function joinOpenServiceOrder(orderId: string): Promise<void> {
+  const { data, error } = await supabase.rpc('join_open_service_order', { p_order_id: orderId });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
 }

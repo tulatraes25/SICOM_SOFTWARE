@@ -691,6 +691,7 @@ export interface ServiceOrder {
   ready_by?: string;
   ready_at?: string;
   assigned_at?: string;
+  open_to_all?: boolean;
   started_at?: string;
   completed_at?: string;
   completed_by?: string;

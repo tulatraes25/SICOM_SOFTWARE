@@ -4,12 +4,13 @@ import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
-import { getServiceOrder, startOrder, completeOrder, addProgress, getOrderProgress, getOrderEvents } from '@/services/serviceOrders.service';
+import { getServiceOrder, startOrder, completeOrder, addProgress, getOrderProgress, getOrderEvents, joinOpenServiceOrder } from '@/services/serviceOrders.service';
 import type { ServiceOrderEvent, ServiceOrderProgress } from '@/services/serviceOrders.service';
 import { SERVICE_ORDER_STATUS_LABELS, SERVICE_ORDER_TYPE_LABELS, CLAIM_PRIORITY_LABELS } from '@/types/database';
 import type { ServiceOrder } from '@/types/database';
 import { ArrowLeft, AlertCircle, Play, CheckCircle } from 'lucide-react';
 import { supabase } from '@/config/supabase';
+import WorkEvidencePanel from '@/components/work/WorkEvidencePanel';
 
 const STATUS_BADGE: Record<string, 'default' | 'success' | 'warning' | 'danger' | 'info'> = {
   assigned: 'warning', in_progress: 'warning', visited: 'info',
@@ -71,15 +72,16 @@ export default function TechServiceOrderDetailPage() {
 
   const caseNum = order.service_case?.case_number;
   const caseMode = order.service_case?.numbering_mode;
-  const numLabel = caseMode === 'test' ? `PRUEBA N.º ${caseNum}` : `N.º ${caseNum}`;
+  const numLabel = caseNum ? (caseMode === 'test' ? `PRUEBA N.º ${caseNum}` : `N.º ${caseNum}`) : 'Orden disponible';
   const isCompleted = order.status === 'completed';
   const isChangesRequested = order.status === 'changes_requested';
 
   const myAssignment = order.technicians?.find(t => t.technician?.id === userId);
   const isAssigned = !!myAssignment;
+  const canJoin = !!order.open_to_all && !isAssigned && ['ready','assigned','in_progress','visited','changes_requested'].includes(order.status);
 
   const canStart = (order.status === 'assigned' || isChangesRequested) && isAssigned;
-  const canComplete = ['in_progress', 'visited'].includes(order.status) && isAssigned;
+  const canComplete = ['in_progress', 'visited'].includes(order.status) && myAssignment?.is_lead === true;
   const canProgress = ['in_progress', 'visited'].includes(order.status) && isAssigned;
 
   return (
@@ -94,6 +96,7 @@ export default function TechServiceOrderDetailPage() {
             </div>
           </div>
           <div className="flex gap-2">
+            {canJoin && <Button onClick={() => handleAction(() => joinOpenServiceOrder(id!))} disabled={actionLoading}>Participar en esta orden</Button>}
             {canStart && <Button onClick={() => handleAction(() => startOrder(id!))} disabled={actionLoading}><Play size={16} className="mr-2" /> {isChangesRequested ? 'Retomar' : 'Comenzar'} trabajo</Button>}
             {canProgress && <Button onClick={() => setShowProgressModal(true)}>Registrar Avance</Button>}
             {canComplete && <Button onClick={() => { setCompletionSummary(order.completion_summary || progress[progress.length - 1]?.note || ''); setShowCompleteModal(true); }}><CheckCircle size={16} className="mr-2" /> Completar</Button>}
@@ -131,6 +134,8 @@ export default function TechServiceOrderDetailPage() {
               </div>
             </CardContent></Card>
 
+            <WorkEvidencePanel entityType="service_order" entityId={order.id} canUpload={isAssigned && ['assigned','in_progress','visited','changes_requested'].includes(order.status)} />
+
             {progress.length > 0 && (
               <Card><CardHeader><h3 className="font-semibold">Avances</h3></CardHeader><CardContent>
                 <div className="space-y-2">{progress.map((p) => (
@@ -165,7 +170,7 @@ export default function TechServiceOrderDetailPage() {
               <div><span className="text-gray-500">Edificio: </span>{order.building?.name || '-'}</div>
               <div><span className="text-gray-500">Ascensor: </span>{order.elevator?.code || '-'}</div>
               {order.technicians && order.technicians.length > 0 ? (
-                <div><span className="text-gray-500">Técnico asignado: </span>{order.technicians[0]?.technician?.full_name || '-'}</div>
+                <div><span className="text-gray-500">Técnicos participantes: </span>{order.technicians.map(t => t.technician?.full_name || 'Técnico').join(', ')}</div>
               ) : (
                 <div><span className="text-gray-500">Técnico asignado: </span><span className="text-gray-400 italic">Sin asignar</span></div>
               )}

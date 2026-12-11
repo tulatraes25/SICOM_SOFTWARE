@@ -10,6 +10,7 @@ import { CLAIM_STATUS_LABELS, CLAIM_PRIORITY_LABELS, CLAIM_CATEGORY_LABELS, CLAI
 import type { Claim } from '@/types/database';
 import { ArrowLeft, AlertCircle } from 'lucide-react';
 import { supabase } from '@/config/supabase';
+import WorkEvidencePanel from '@/components/work/WorkEvidencePanel';
 
 const STATUS_BADGE: Record<string, 'default' | 'success' | 'warning' | 'danger' | 'info'> = { open: 'info', assigned: 'warning', in_progress: 'warning', visited: 'info', resolved: 'success', closed: 'default', cancelled: 'danger' };
 const PRIORITY_BADGE: Record<string, 'default' | 'success' | 'warning' | 'danger' | 'info'> = { low: 'default', normal: 'info', high: 'warning', urgent: 'danger' };
@@ -110,6 +111,7 @@ export default function ClaimDetailPage() {
               {claim.internal_notes && <div><span className="text-gray-500">Notas internas:</span><p className="mt-1 text-gray-600">{claim.internal_notes}</p></div>}
               {claim.resolution_summary && <div className="p-3 bg-success/5 border border-success/20 rounded"><span className="text-gray-500">Resolución:</span><p className="mt-1">{claim.resolution_summary}</p></div>}
             </CardContent></Card>
+            <WorkEvidencePanel entityType="claim" entityId={claim.id} canUpload={['open','assigned','in_progress','visited'].includes(claim.status)} />
           </div>
           <div className="space-y-4 2xl:space-y-6">
             <Card><CardHeader><h3 className="font-semibold">Información</h3></CardHeader><CardContent className="space-y-2 text-sm">
@@ -118,6 +120,7 @@ export default function ClaimDetailPage() {
               <div><span className="text-gray-500">Ascensor: </span>{(claim.elevator as any)?.code || '-'}</div>
               {claim.claimant_name && <div><span className="text-gray-500">Reclamante: </span>{claim.claimant_name}</div>}
               {claim.assigned_user && <div><span className="text-gray-500">Asignado a: </span>{(claim.assigned_user as any)?.full_name}</div>}
+              {!claim.assigned_to && claim.status === 'open' && <p className="text-sm text-blue-700">Disponible para que cualquier técnico activo lo tome.</p>}
             </CardContent></Card>
             <Card><CardHeader><h3 className="font-semibold">Historial</h3></CardHeader><CardContent>
               {events.length === 0 ? <p className="text-gray-500 text-sm">Sin eventos</p> : (

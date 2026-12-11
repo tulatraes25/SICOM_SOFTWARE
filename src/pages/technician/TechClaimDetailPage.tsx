@@ -4,16 +4,19 @@ import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
-import { getClaim, startWork, resolveClaim } from '@/services/claims.service';
+import { getClaim, startWork, resolveClaim, takeOpenClaim } from '@/services/claims.service';
 import { CLAIM_STATUS_LABELS, CLAIM_PRIORITY_LABELS, CLAIM_CATEGORY_LABELS, CLAIM_CHANNEL_LABELS } from '@/types/database';
 import type { Claim } from '@/types/database';
 import { ArrowLeft, AlertCircle } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
+import WorkEvidencePanel from '@/components/work/WorkEvidencePanel';
 
 const STATUS_BADGE: Record<string, 'default' | 'success' | 'warning' | 'danger' | 'info'> = { assigned: 'warning', in_progress: 'warning', visited: 'info', resolved: 'success' };
 const PRIORITY_BADGE: Record<string, 'default' | 'success' | 'warning' | 'danger' | 'info'> = { low: 'default', normal: 'info', high: 'warning', urgent: 'danger' };
 
 export default function TechClaimDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [claim, setClaim] = useState<Claim | null>(null);
   const [loading, setLoading] = useState(true);
@@ -37,6 +40,7 @@ export default function TechClaimDetailPage() {
     try { await action(); await loadData(); } catch (err: any) { setError(err?.message || 'Error'); } finally { setActionLoading(false); }
   };
 
+  const handleTake = () => handleAction(() => takeOpenClaim(id!));
   const handleStartWork = () => { if (!confirm('¿Iniciar atención?')) return; handleAction(() => startWork(id!)); };
   const handleResolve = () => handleAction(() => resolveClaim(id!, resolution)).then(() => { setShowResolveModal(false); setResolution(''); });
 
@@ -48,20 +52,21 @@ export default function TechClaimDetailPage() {
   const caseMode = (claim.service_case as any)?.numbering_mode;
 
   return (
-    <DashboardLayout role="technician" title={`Reclamo ${caseMode === 'test' ? 'PRUEBA ' : ''}N.º ${caseNum}`}>
+    <DashboardLayout role="technician" title={caseNum ? `Reclamo ${caseMode === 'test' ? 'PRUEBA ' : ''}N.º ${caseNum}` : 'Reclamo disponible'}>
       <div className="space-y-4 2xl:space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <button onClick={() => navigate('/tecnico/reclamos')} className="flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-2"><ArrowLeft size={18} /> Volver</button>
             <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-bold text-gray-900">{caseMode === 'test' ? 'PRUEBA ' : ''}N.º {caseNum}</h2>
+              <h2 className="text-2xl font-bold text-gray-900">{caseNum ? `${caseMode === 'test' ? 'PRUEBA ' : ''}N.º ${caseNum}` : 'Reclamo disponible'}</h2>
               <Badge variant={STATUS_BADGE[claim.status] || 'default'}>{CLAIM_STATUS_LABELS[claim.status]}</Badge>
               <Badge variant={PRIORITY_BADGE[claim.priority]}>{CLAIM_PRIORITY_LABELS[claim.priority]}</Badge>
             </div>
           </div>
           <div className="flex gap-2">
-            {claim.status === 'assigned' && <Button onClick={handleStartWork} disabled={actionLoading}>Iniciar atención</Button>}
-            {['in_progress', 'visited'].includes(claim.status) && <Button onClick={() => setShowResolveModal(true)}>Resolver</Button>}
+            {claim.status === 'open' && !claim.assigned_to && <Button onClick={handleTake} disabled={actionLoading}>Tomar reclamo</Button>}
+            {claim.status === 'assigned' && claim.assigned_to === user?.id && <Button onClick={handleStartWork} disabled={actionLoading}>Iniciar atención</Button>}
+            {['in_progress', 'visited'].includes(claim.status) && claim.assigned_to === user?.id && <Button onClick={() => setShowResolveModal(true)}>Resolver</Button>}
           </div>
         </div>
         {error && <div className="p-3 bg-danger/10 border border-danger/30 rounded text-danger text-sm flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
@@ -77,6 +82,7 @@ export default function TechClaimDetailPage() {
               <div><span className="text-gray-500">Descripción:</span><p className="mt-1">{claim.description}</p></div>
               {claim.resolution_summary && <div className="p-3 bg-success/5 border border-success/20 rounded"><span className="text-gray-500">Resolución:</span><p className="mt-1">{claim.resolution_summary}</p></div>}
             </CardContent></Card>
+            <WorkEvidencePanel entityType="claim" entityId={claim.id} canUpload={claim.assigned_to === user?.id && ['assigned','in_progress','visited'].includes(claim.status)} />
           </div>
           <div className="space-y-4 2xl:space-y-6">
             <Card><CardHeader><h3 className="font-semibold">Información</h3></CardHeader><CardContent className="space-y-2 text-sm">
