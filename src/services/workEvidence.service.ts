@@ -40,7 +40,7 @@ export async function prepareWorkPhoto(file: File): Promise<File> {
   if (file.size > 30 * 1024 * 1024) {
     throw new Error('La imagen original supera 30 MB. Reducí su tamaño antes de cargarla.');
   }
-  const nameSupported = /\\.(jpe?g|png|webp|heic|heif)$/i.test(file.name);
+  const nameSupported = /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name);
   if (!file.type.startsWith('image/') && !nameSupported) {
     throw new Error('Seleccioná una fotografía tomada con la cámara o desde la galería.');
   }
@@ -50,7 +50,7 @@ export async function prepareWorkPhoto(file: File): Promise<File> {
     && marker[1] === 0xd8 && marker[2] === 0xff;
   if (isJpeg && file.size <= WORK_EVIDENCE_MAX_BYTES) {
     // iOS/Android may supply application/octet-stream for a valid JPEG.
-    const jpeg = new File([file], file.name.replace(/\\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+    const jpeg = new File([file], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
     await validateWorkJpeg(jpeg);
     return jpeg;
   }
@@ -80,7 +80,7 @@ export async function prepareWorkPhoto(file: File): Promise<File> {
     const jpegBlob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('No se pudo convertir la fotografía.')), 'image/jpeg', 0.85);
     });
-    const name = file.name.replace(/\\.[^.]+$/, '') + '.jpg';
+    const name = file.name.replace(/\.[^.]+$/, '') + '.jpg';
     const output = new File([jpegBlob], name, { type: 'image/jpeg' });
     await validateWorkJpeg(output);
     return output;
