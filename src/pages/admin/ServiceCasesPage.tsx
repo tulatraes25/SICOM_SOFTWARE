@@ -7,6 +7,7 @@ import Badge from '@/components/ui/Badge';
 import Input from '@/components/ui/Input';
 import Select from '@/components/ui/Select';
 import { listServiceCases, formatCaseNumber } from '@/services/serviceCases.service';
+import { supabase } from '@/config/supabase';
 import { CASE_ORIGIN_LABELS, CASE_STATUS_LABELS } from '@/types/database';
 import type { ServiceCase } from '@/types/database';
 import { Plus, Search, Eye, FolderOpen } from 'lucide-react';
@@ -55,10 +56,31 @@ export default function ServiceCasesPage() {
   const [filterStatus, setFilterStatus] = useState('');
   const [filterOrigin, setFilterOrigin] = useState('');
   const [filterMode, setFilterMode] = useState('');
+  const [filterClient, setFilterClient] = useState('');
+  const [filterBuilding, setFilterBuilding] = useState('');
+  const [clients, setClients] = useState<Array<{id: string; name: string}>>([]);
+  const [buildings, setBuildings] = useState<Array<{id: string; name: string; client_id: string}>>([]);
+  const [filterError, setFilterError] = useState('');
 
   useEffect(() => {
-    loadCases();
-  }, [search, filterStatus, filterOrigin, filterMode]);
+    async function loadOptions() {
+      try {
+        const [c, b] = await Promise.all([
+          supabase.from('clients').select('id, name').order('name'),
+          supabase.from('buildings').select('id, name, client_id').order('name'),
+        ]);
+        if (c.error) throw c.error;
+        if (b.error) throw b.error;
+        setClients(c.data || []);
+        setBuildings(b.data || []);
+      } catch (err) { setFilterError(err instanceof Error ? err.message : 'No se cargaron los filtros de cliente y edificio'); }
+    }
+    void loadOptions();
+  }, []);
+
+  useEffect(() => {
+    void loadCases();
+  }, [search, filterStatus, filterOrigin, filterMode, filterClient, filterBuilding]);
 
   const loadCases = async () => {
     setLoading(true);
@@ -68,6 +90,8 @@ export default function ServiceCasesPage() {
         status: filterStatus || undefined,
         origin_type: filterOrigin || undefined,
         numbering_mode: filterMode || undefined,
+        client_id: filterClient || undefined,
+        building_id: filterBuilding || undefined,
         limit: 50,
       });
       setCases(result.data);
@@ -99,7 +123,8 @@ export default function ServiceCasesPage() {
         {/* Filters */}
         <Card>
           <CardContent className="p-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {filterError && <p role="alert" className="text-sm text-danger mb-3">{filterError}</p>}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="relative">
                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <Input
@@ -120,9 +145,22 @@ export default function ServiceCasesPage() {
                 onChange={(e) => setFilterOrigin(e.target.value)}
               />
               <Select
+                label="Modo"
                 options={MODE_OPTIONS}
                 value={filterMode}
                 onChange={(e) => setFilterMode(e.target.value)}
+              />
+              <Select
+                label="Cliente"
+                options={[{value: '', label: 'Todos los clientes'}, ...clients.map(c => ({value: c.id, label: c.name}))]}
+                value={filterClient}
+                onChange={(e) => { setFilterClient(e.target.value); setFilterBuilding(''); }}
+              />
+              <Select
+                label="Edificio"
+                options={[{value: '', label: 'Todos los edificios'}, ...buildings.filter(b => !filterClient || b.client_id === filterClient).map(b => ({value:b.id,label:b.name}))]}
+                value={filterBuilding}
+                onChange={(e) => setFilterBuilding(e.target.value)}
               />
             </div>
           </CardContent>
