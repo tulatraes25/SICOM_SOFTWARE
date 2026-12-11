@@ -33,6 +33,7 @@ function createChain() {
     in: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
     range: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
     single: vi.fn().mockResolvedValue({ data: null, error: null }),
   };
 }
@@ -41,68 +42,40 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('serviceOrders.service — listMyServiceOrders', () => {
-  it('consulto service_order_technicians por technician_id', async () => {
-    const chain1 = createChain();
-    chain1.eq.mockResolvedValue({ data: [{ service_order_id: 'o1' }], error: null });
-    const chain2 = createChain();
-    chain2.order.mockResolvedValue({ data: [], error: null });
-    mockFrom.mockReturnValueOnce(chain1).mockReturnValueOnce(chain2);
-
-    await listMyServiceOrders('tech-1');
-    expect(chain1.eq).toHaveBeenCalledWith('technician_id', 'tech-1');
-  });
-
-  it('retorna [] cuando no hay asignaciones', async () => {
-    const chain1 = createChain();
-    chain1.eq.mockResolvedValue({ data: [], error: null });
-    mockFrom.mockReturnValueOnce(chain1);
-
+describe('serviceOrders.service — consulta de trabajos disponibles y asignados', () => {
+  it('consulta las órdenes activas visibles por RLS, sin limitar a una asignación individual', async () => {
+    const chain = createChain();
+    chain.limit = vi.fn().mockResolvedValue({ data: [], error: null });
+    mockFrom.mockReturnValueOnce(chain);
     const result = await listMyServiceOrders('tech-1');
     expect(result).toEqual([]);
+    expect(mockFrom).toHaveBeenCalledWith('service_orders');
+    expect(chain.in).toHaveBeenCalledWith('status', ['ready','assigned','in_progress','visited','changes_requested']);
+    expect(chain.limit).toHaveBeenCalledWith(500);
   });
 
-  it('consulto solo los orderIds asignados', async () => {
-    const chain1 = createChain();
-    chain1.eq.mockResolvedValue({ data: [{ service_order_id: 'o1' }, { service_order_id: 'o2' }], error: null });
-    const chain2 = createChain();
-    chain2.order.mockResolvedValue({ data: [], error: null });
-    mockFrom.mockReturnValueOnce(chain1).mockReturnValueOnce(chain2);
-
-    await listMyServiceOrders('tech-1');
-    expect(chain2.in).toHaveBeenCalledWith('id', ['o1', 'o2']);
-  });
-
-  it('incluye is_lead info', async () => {
-    const chain1 = createChain();
-    chain1.eq.mockResolvedValue({ data: [{ service_order_id: 'o1' }], error: null });
-    const chain2 = createChain();
-    chain2.order.mockResolvedValue({
-      data: [{ id: 'o1', technicians: [{ technician: { id: 'tech-1' }, is_lead: true }] }],
+  it('incluye el primer técnico y la marca de cola abierta', async () => {
+    const chain = createChain();
+    chain.limit = vi.fn().mockResolvedValue({
+      data: [
+        { id: 'o1', open_to_all: true, technicians: [{ technician: { id: 'tech-1' }, is_lead: true }] },
+        { id: 'o2', open_to_all: true, technicians: [] },
+      ],
       error: null,
     });
-    mockFrom.mockReturnValueOnce(chain1).mockReturnValueOnce(chain2);
-
+    mockFrom.mockReturnValueOnce(chain);
     const result = await listMyServiceOrders('tech-1');
-    expect(result[0].technicians?.[0].is_lead).toBe(true);
+    expect(result).toHaveLength(2);
+    expect(result[0]?.technicians?.[0]?.is_lead).toBe(true);
+    expect(result[1]?.open_to_all).toBe(true);
   });
 
-  it('propaga errores de asignaciones', async () => {
-    const chain1 = createChain();
-    chain1.eq.mockResolvedValue({ data: null, error: { message: 'assign error' } });
-    mockFrom.mockReturnValueOnce(chain1);
-
-    await expect(listMyServiceOrders('tech-1')).rejects.toEqual({ message: 'assign error' });
-  });
-
-  it('propaga errores de órdenes', async () => {
-    const chain1 = createChain();
-    chain1.eq.mockResolvedValue({ data: [{ service_order_id: 'o1' }], error: null });
-    const chain2 = createChain();
-    chain2.order.mockResolvedValue({ data: null, error: { message: 'orders error' } });
-    mockFrom.mockReturnValueOnce(chain1).mockReturnValueOnce(chain2);
-
-    await expect(listMyServiceOrders('tech-1')).rejects.toEqual({ message: 'orders error' });
+  it('propaga errores de consulta de órdenes', async () => {
+    const chain = createChain();
+    const failure = { message: 'orders error' };
+    chain.limit = vi.fn().mockResolvedValue({ data: null, error: failure });
+    mockFrom.mockReturnValueOnce(chain);
+    await expect(listMyServiceOrders('tech-1')).rejects.toEqual(failure);
   });
 });
 

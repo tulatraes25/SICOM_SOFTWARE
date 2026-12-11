@@ -73,10 +73,10 @@ describe('TechServiceOrdersPage — Carga', () => {
     });
   });
 
-  it('muestra solamente órdenes propias', async () => {
+  it('muestra también órdenes abiertas a todos, cuando la consulta RLS las devuelve', async () => {
     mockListMyServiceOrders.mockResolvedValue([
       makeOrder({ id: 'o1', technicians: [{ technician: { id: 'tech-1' }, is_lead: true }] }),
-      makeOrder({ id: 'o2', technicians: [{ technician: { id: 'other' }, is_lead: true }] }),
+      makeOrder({ id: 'o2', open_to_all: true, status: 'ready', technicians: [] }),
     ]);
     render(<MemoryRouter><TechServiceOrdersPage /></MemoryRouter>);
     await waitFor(() => { expect(screen.getAllByText(/ASC-001/).length).toBeGreaterThanOrEqual(1); });
@@ -92,7 +92,7 @@ describe('TechServiceOrdersPage — Separación por estado', () => {
       makeOrder({ id: 'o3', status: 'changes_requested' }),
     ]);
     render(<MemoryRouter><TechServiceOrdersPage /></MemoryRouter>);
-    await waitFor(() => { expect(screen.getByText('Nuevas')).toBeInTheDocument(); });
+    await waitFor(() => { expect(screen.getByText('Nuevas / disponibles')).toBeInTheDocument(); });
     expect(screen.getByText('En ejecución')).toBeInTheDocument();
     expect(screen.getByText('Pendientes')).toBeInTheDocument();
   });
