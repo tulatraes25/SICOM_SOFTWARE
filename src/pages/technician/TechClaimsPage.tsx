@@ -77,7 +77,7 @@ export default function TechClaimsPage() {
     const delay = isDelayed(claim);
     const caseNum = (claim.service_case as any)?.case_number;
     const caseMode = (claim.service_case as any)?.numbering_mode;
-    const numLabel = caseMode === 'test' ? `PRUEBA N.º ${caseNum}` : `N.º ${caseNum}`;
+    const numLabel = caseNum ? (caseMode === 'test' ? `PRUEBA N.º ${caseNum}` : `N.º ${caseNum}`) : 'Reclamo disponible';
 
     return (
       <div key={claim.id} className={`rounded-lg border-2 ${p.border} ${p.bg} p-4`}>
