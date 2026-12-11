@@ -23,7 +23,7 @@ const EVENT_LABELS: Record<string, string> = {
   visit_registered: 'Visita registrada', progress_added: 'Avance registrado',
   order_completed: 'Trabajo completado', corrections_requested: 'Correcciones solicitadas',
   order_reopened: 'Trabajo retomado', order_approved: 'Orden aprobada',
-  order_cancelled: 'Orden cancelada',
+  order_cancelled: 'Orden cancelada', team_access_enabled: 'Orden habilitada para el equipo',
 };
 
 export default function TechServiceOrderDetailPage() {
@@ -95,7 +95,8 @@ export default function TechServiceOrderDetailPage() {
               <Badge variant={STATUS_BADGE[order.status] || 'default'}>{SERVICE_ORDER_STATUS_LABELS[order.status]}</Badge>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {isAssigned && ['assigned','in_progress','visited','changes_requested','completed'].includes(order.status) && <a href={`#work-evidence-service_order-${order.id}`} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 font-semibold text-white">📷 Agregar fotos</a>}
             {canJoin && <Button onClick={() => handleAction(() => joinOpenServiceOrder(id!))} disabled={actionLoading}>Participar en esta orden</Button>}
             {canStart && <Button onClick={() => handleAction(() => startOrder(id!))} disabled={actionLoading}><Play size={16} className="mr-2" /> {isChangesRequested ? 'Retomar' : 'Comenzar'} trabajo</Button>}
             {canProgress && <Button onClick={() => setShowProgressModal(true)}>Registrar Avance</Button>}
@@ -134,7 +135,7 @@ export default function TechServiceOrderDetailPage() {
               </div>
             </CardContent></Card>
 
-            <WorkEvidencePanel entityType="service_order" entityId={order.id} canUpload={isAssigned && ['assigned','in_progress','visited','changes_requested'].includes(order.status)} />
+            <WorkEvidencePanel entityType="service_order" entityId={order.id} canUpload={isAssigned && ['assigned','in_progress','visited','changes_requested','completed'].includes(order.status)} uploadUnavailableMessage={!['assigned','in_progress','visited','changes_requested','completed'].includes(order.status) ? 'La orden está cerrada o todavía no está disponible para adjuntar fotos.' : !isAssigned ? order.open_to_all ? 'Para agregar fotos, primero pulsá «Participar en esta orden».' : 'Solo los técnicos participantes pueden adjuntar fotos. Solicitá a administración compartir esta orden si trabajan en equipo.' : 'La carga de fotos no está habilitada en este estado.'} />
 
             {progress.length > 0 && (
               <Card><CardHeader><h3 className="font-semibold">Avances</h3></CardHeader><CardContent>
