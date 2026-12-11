@@ -111,7 +111,7 @@ export default function ClaimDetailPage() {
               {claim.internal_notes && <div><span className="text-gray-500">Notas internas:</span><p className="mt-1 text-gray-600">{claim.internal_notes}</p></div>}
               {claim.resolution_summary && <div className="p-3 bg-success/5 border border-success/20 rounded"><span className="text-gray-500">Resolución:</span><p className="mt-1">{claim.resolution_summary}</p></div>}
             </CardContent></Card>
-            <WorkEvidencePanel entityType="claim" entityId={claim.id} canUpload={['open','assigned','in_progress','visited'].includes(claim.status)} />
+            <WorkEvidencePanel entityType="claim" entityId={claim.id} canUpload={['open','assigned','in_progress','visited','resolved'].includes(claim.status)} uploadUnavailableMessage="Este reclamo ya fue cerrado o cancelado. Las fotos existentes quedan en el historial." />
           </div>
           <div className="space-y-4 2xl:space-y-6">
             <Card><CardHeader><h3 className="font-semibold">Información</h3></CardHeader><CardContent className="space-y-2 text-sm">

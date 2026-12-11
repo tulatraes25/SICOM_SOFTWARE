@@ -63,7 +63,8 @@ export default function TechClaimDetailPage() {
               <Badge variant={PRIORITY_BADGE[claim.priority]}>{CLAIM_PRIORITY_LABELS[claim.priority]}</Badge>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {claim.assigned_to === user?.id && ['assigned','in_progress','visited','resolved'].includes(claim.status) && <a href={`#work-evidence-claim-${claim.id}`} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 font-semibold text-white">📷 Agregar fotos</a>}
             {claim.status === 'open' && !claim.assigned_to && <Button onClick={handleTake} disabled={actionLoading}>Tomar reclamo</Button>}
             {claim.status === 'assigned' && claim.assigned_to === user?.id && <Button onClick={handleStartWork} disabled={actionLoading}>Iniciar atención</Button>}
             {['in_progress', 'visited'].includes(claim.status) && claim.assigned_to === user?.id && <Button onClick={() => setShowResolveModal(true)}>Resolver</Button>}
@@ -82,7 +83,7 @@ export default function TechClaimDetailPage() {
               <div><span className="text-gray-500">Descripción:</span><p className="mt-1">{claim.description}</p></div>
               {claim.resolution_summary && <div className="p-3 bg-success/5 border border-success/20 rounded"><span className="text-gray-500">Resolución:</span><p className="mt-1">{claim.resolution_summary}</p></div>}
             </CardContent></Card>
-            <WorkEvidencePanel entityType="claim" entityId={claim.id} canUpload={claim.assigned_to === user?.id && ['assigned','in_progress','visited'].includes(claim.status)} />
+            <WorkEvidencePanel entityType="claim" entityId={claim.id} canUpload={claim.assigned_to === user?.id && ['assigned','in_progress','visited','resolved'].includes(claim.status)} uploadUnavailableMessage={['closed','cancelled'].includes(claim.status) ? 'Este reclamo ya fue cerrado: las fotos quedan como historial.' : claim.assigned_to !== user?.id ? 'Tomá este reclamo para adjuntar fotografías de tu intervención.' : 'La carga de fotos no está disponible en este estado.'} />
           </div>
           <div className="space-y-4 2xl:space-y-6">
             <Card><CardHeader><h3 className="font-semibold">Información</h3></CardHeader><CardContent className="space-y-2 text-sm">

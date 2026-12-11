@@ -40,6 +40,7 @@ export default function TechServiceOrdersPage() {
   const assigned = orders.filter(o => o.status === 'assigned' && isMember(o));
   const inProgress = orders.filter(o => o.status === 'in_progress' && isMember(o));
   const changesRequested = orders.filter(o => o.status === 'changes_requested' && isMember(o));
+  const completedAwaitingApproval = orders.filter(o => o.status === 'completed' && isMember(o));
   const pending = available.length + assigned.length + inProgress.length + changesRequested.length;
 
   const join = async (id: string) => {
@@ -76,7 +77,7 @@ export default function TechServiceOrdersPage() {
         <p className="text-xs text-gray-500 mb-1">{order.elevator?.code ? `Ascensor ${order.elevator.code}` : ''}</p>
         <p className="text-sm text-gray-700 mb-2">{order.subject}</p>
         {order.scheduled_date && <p className="text-xs text-gray-500 mb-2">📅 {new Date(order.scheduled_date).toLocaleDateString('es-AR')}{order.scheduled_time ? ` ${order.scheduled_time}` : ''}</p>}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {order.open_to_all && !isMember(order) && (
             <Button size="sm" disabled={!!joiningId} onClick={() => void join(order.id)}><Play size={14} className="mr-1" /> Participar en esta orden</Button>
           )}
@@ -89,6 +90,7 @@ export default function TechServiceOrdersPage() {
           {order.status === 'in_progress' && isMember(order) && (
             <Link to={`/tecnico/ordenes/${order.id}`}><Button size="sm"><Play size={14} className="mr-1" /> Continuar</Button></Link>
           )}
+          {order.status === 'completed' && isMember(order) && <Link to={`/tecnico/ordenes/${order.id}`}><Button size="sm"><CheckCircle size={14} className="mr-1" /> Agregar fotos / Ver</Button></Link>}
           <Link to={`/tecnico/ordenes/${order.id}`}><Button size="sm" variant="outline"><Eye size={14} className="mr-1" /> Ver</Button></Link>
         </div>
       </div>
@@ -116,12 +118,13 @@ export default function TechServiceOrdersPage() {
         {error && <div role="alert" className="p-3 bg-danger/10 border border-danger/30 rounded text-danger text-sm flex items-center justify-between"><span className="flex items-center gap-2"><AlertCircle size={16} /> {error}</span><Button size="sm" variant="outline" onClick={loadOrders}><RefreshCw size={14} /></Button></div>}
 
         {loading ? <div className="flex justify-center py-12"><div className="w-8 h-8 border-4 border-secondary border-t-transparent rounded-full animate-spin" /></div>
-        : pending === 0 && !error ? <div className="text-center py-12"><CheckCircle size={48} className="mx-auto text-success mb-4" /><p className="text-lg font-medium text-gray-900">No tenés órdenes pendientes</p><p className="text-sm text-gray-500">Las órdenes abiertas para todos aparecerán aquí.</p></div>
+        : pending === 0 && completedAwaitingApproval.length === 0 && !error ? <div className="text-center py-12"><CheckCircle size={48} className="mx-auto text-success mb-4" /><p className="text-lg font-medium text-gray-900">No tenés órdenes pendientes</p><p className="text-sm text-gray-500">Las órdenes abiertas para todos aparecerán aquí.</p></div>
         : <div className="space-y-4 2xl:space-y-6">
             {available.length > 0 && <div><h3 className="text-sm font-bold text-blue-700 uppercase tracking-wide mb-3">Órdenes disponibles ({available.length})</h3><div className="grid grid-cols-1 md:grid-cols-2 gap-3">{available.map(renderCard)}</div></div>}
             {changesRequested.length > 0 && <div><h3 className="text-sm font-bold text-red-700 uppercase tracking-wide mb-3">Correcciones Solicitadas ({changesRequested.length})</h3><div className="grid grid-cols-1 md:grid-cols-2 gap-3">{changesRequested.map(renderCard)}</div></div>}
             {assigned.length > 0 && <div><h3 className="text-sm font-bold text-blue-700 uppercase tracking-wide mb-3">Nuevas Órdenes ({assigned.length})</h3><div className="grid grid-cols-1 md:grid-cols-2 gap-3">{assigned.map(renderCard)}</div></div>}
             {inProgress.length > 0 && <div><h3 className="text-sm font-bold text-yellow-700 uppercase tracking-wide mb-3">En Ejecución ({inProgress.length})</h3><div className="grid grid-cols-1 md:grid-cols-2 gap-3">{inProgress.map(renderCard)}</div></div>}
+            {completedAwaitingApproval.length > 0 && <div><h3 className="text-sm font-bold text-green-700 uppercase tracking-wide mb-3">Completadas, pendientes de aprobación — fotos disponibles ({completedAwaitingApproval.length})</h3><div className="grid grid-cols-1 md:grid-cols-2 gap-3">{completedAwaitingApproval.map(renderCard)}</div></div>}
           </div>
         }
       </div>

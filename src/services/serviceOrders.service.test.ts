@@ -20,7 +20,7 @@ vi.mock('@/config/supabase', () => ({
   },
 }));
 
-import { listMyServiceOrders, assignTechnicians } from './serviceOrders.service';
+import { listMyServiceOrders, assignTechnicians, shareActiveServiceOrder } from './serviceOrders.service';
 
 function createChain() {
   return {
@@ -50,7 +50,7 @@ describe('serviceOrders.service — consulta de trabajos disponibles y asignados
     const result = await listMyServiceOrders('tech-1');
     expect(result).toEqual([]);
     expect(mockFrom).toHaveBeenCalledWith('service_orders');
-    expect(chain.in).toHaveBeenCalledWith('status', ['ready','assigned','in_progress','visited','changes_requested']);
+    expect(chain.in).toHaveBeenCalledWith('status', ['ready','assigned','in_progress','visited','changes_requested','completed']);
     expect(chain.limit).toHaveBeenCalledWith(500);
   });
 
@@ -112,5 +112,17 @@ describe('serviceOrders.service — assignTechnicians (single)', () => {
   it('propaga data.error', async () => {
     mockRpc.mockResolvedValue({ data: { error: 'business error' }, error: null });
     await expect(assignTechnicians('order-1', ['t1'])).rejects.toThrow('business error');
+  });
+});
+
+describe('serviceOrders.service — compartir orden activa sin perder asignaciones', () => {
+  it('solicita acceso compartido al RPC seguro', async () => {
+    mockRpc.mockResolvedValue({ data: { success: true }, error: null });
+    await shareActiveServiceOrder('order-a');
+    expect(mockRpc).toHaveBeenCalledWith('share_active_service_order', { p_order_id: 'order-a' });
+  });
+  it('expone un error de permisos en lugar de ocultarlo', async () => {
+    mockRpc.mockResolvedValue({ data: { error: 'Sin permiso' }, error: null });
+    await expect(shareActiveServiceOrder('order-a')).rejects.toThrow('Sin permiso');
   });
 });

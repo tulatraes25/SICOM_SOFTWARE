@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Camera, ImagePlus, Loader2, RefreshCcw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Camera, Images, ImagePlus, Loader2, RefreshCcw } from 'lucide-react';
 import {
   getWorkPhotoUrl, listWorkPhotos, uploadWorkPhoto,
   type WorkEntityType, type WorkEvidencePhoto, type WorkPhotoStage,
@@ -9,6 +9,7 @@ interface Props {
   entityType: WorkEntityType;
   entityId: string;
   canUpload: boolean;
+  uploadUnavailableMessage?: string;
 }
 
 const LABELS: Record<WorkPhotoStage, string> = {
@@ -19,7 +20,7 @@ const LABELS: Record<WorkPhotoStage, string> = {
  * Evidence is linked to the claim/order rather than a technician account. It is
  * immutable after registration. Only authorized staff can view signed images.
  */
-export default function WorkEvidencePanel({ entityType, entityId, canUpload }: Props) {
+export default function WorkEvidencePanel({ entityType, entityId, canUpload, uploadUnavailableMessage }: Props) {
   const [photos, setPhotos] = useState<WorkEvidencePhoto[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -29,6 +30,8 @@ export default function WorkEvidencePanel({ entityType, entityId, canUpload }: P
   const [stage, setStage] = useState<WorkPhotoStage>('during');
   const [caption, setCaption] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -67,7 +70,7 @@ export default function WorkEvidencePanel({ entityType, entityId, canUpload }: P
   };
 
   return (
-    <section className="rounded-xl border bg-white p-4 space-y-3" aria-label="Fotografías del trabajo">
+    <section id={`work-evidence-${entityType}-${entityId}`} className="rounded-xl border bg-white p-4 space-y-3" aria-label="Fotografías del trabajo">
       <div className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 font-semibold text-gray-900"><Camera size={18} /> Fotografías del trabajo ({photos.length})</h3>
         <button type="button" onClick={() => void refresh()} aria-label="Actualizar fotografías" className="rounded-lg p-2 hover:bg-gray-100"><RefreshCcw size={16} /></button>
@@ -77,16 +80,28 @@ export default function WorkEvidencePanel({ entityType, entityId, canUpload }: P
       {success && <p role="status" className="rounded-lg bg-green-50 p-2 text-sm text-green-700">{success}</p>}
       {canUpload && (
         <div className="grid gap-3 rounded-lg border bg-gray-50 p-3">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="text-sm font-medium">Etapa del trabajo
-              <select aria-label="Etapa de la fotografía" value={stage} onChange={event => setStage(event.target.value as WorkPhotoStage)} className="mt-1 block w-full rounded-lg border p-2">
-                {Object.entries(LABELS).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-              </select>
-            </label>
-            <label className="text-sm font-medium">Seleccionar imagen
-              <input type="file" accept="image/jpeg,.jpg,.jpeg" aria-label="Seleccionar fotografía" onChange={event => setFile(event.target.files?.[0] || null)} className="mt-1 block w-full text-sm" />
-            </label>
+          <label className="text-sm font-medium">Etapa del trabajo
+            <select aria-label="Etapa de la fotografía" value={stage} onChange={event => setStage(event.target.value as WorkPhotoStage)} className="mt-1 block w-full rounded-lg border p-3">
+              {Object.entries(LABELS).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+            </select>
+          </label>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <input ref={cameraInputRef} type="file" accept="image/*,.heic,.heif" capture="environment"
+              aria-label="Foto desde la cámara" className="sr-only" tabIndex={-1}
+              onChange={event => { setFile(event.target.files?.[0] || null); event.currentTarget.value = ''; }} />
+            <button type="button" onClick={() => cameraInputRef.current?.click()}
+              className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 font-semibold text-white">
+              <Camera size={18} /> Tomar foto con cámara
+            </button>
+            <input ref={galleryInputRef} type="file" accept="image/*,.heic,.heif"
+              aria-label="Foto desde la galería" className="sr-only" tabIndex={-1}
+              onChange={event => { setFile(event.target.files?.[0] || null); event.currentTarget.value = ''; }} />
+            <button type="button" onClick={() => galleryInputRef.current?.click()}
+              className="flex min-h-12 items-center justify-center gap-2 rounded-lg border-2 border-primary bg-white px-4 py-3 font-semibold text-primary">
+              <Images size={18} /> Elegir de galería
+            </button>
           </div>
+          {file && <p role="status" className="break-words text-sm font-medium text-gray-700">Foto seleccionada: {file.name}</p>}
           <label className="text-sm font-medium">Detalle de la intervención (opcional)
             <textarea value={caption} onChange={event => setCaption(event.target.value)} maxLength={500} rows={2} aria-label="Descripción de la fotografía" placeholder="Describí lo que se observa..." className="mt-1 block w-full rounded-lg border p-2" />
           </label>
@@ -94,9 +109,10 @@ export default function WorkEvidencePanel({ entityType, entityId, canUpload }: P
             {uploading ? <Loader2 size={17} className="animate-spin" /> : <ImagePlus size={17} />}
             {uploading ? 'Subiendo fotografía...' : 'Agregar fotografía'}
           </button>
-          <p className="text-xs text-gray-500">JPG/JPEG, hasta 10 MB por archivo.</p>
+          <p className="text-xs text-gray-500">Cámara o galería. Se convierte a JPG cuando el celular lo permite, hasta 10 MB luego de convertir.</p>
         </div>
       )}
+      {!canUpload && <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-700">{uploadUnavailableMessage || 'La carga no está disponible para este usuario o el trabajo ya está cerrado. Podés consultar las fotografías existentes.'}</p>}
       {loading ? <p role="status" className="text-gray-500">Cargando fotos...</p> : photos.length === 0 ? (
         <p className="text-sm text-gray-500">Todavía no hay fotografías en este trabajo.</p>
       ) : (
