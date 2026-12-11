@@ -189,7 +189,7 @@ describe('TechServiceOrderDetailPage — borradores y correcciones', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar borrador' }));
     await waitFor(() => expect(mockSaveDraft).toHaveBeenCalledWith('order-1', 'Revisamos las conexiones.', 'update'));
     expect(mockAddProgress).not.toHaveBeenCalled();
-    expect(screen.getByText(/borrador guardado/i)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Borrador guardado.');
   });
 
   it('permite retomar el borrador privado y enviarlo al historial', async () => {
