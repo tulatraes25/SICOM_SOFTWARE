@@ -3,13 +3,17 @@ import { render, screen, waitFor, fireEvent, cleanup, act } from '@testing-libra
 import { MemoryRouter } from 'react-router-dom';
 import TechServiceOrderDetailPage from './TechServiceOrderDetailPage';
 
-const { mockGetServiceOrder, mockStartOrder, mockCompleteOrder, mockAddProgress, mockGetOrderProgress, mockGetOrderEvents, mockNavigate, mockGetUser, mockSupabaseFrom } = vi.hoisted(() => ({
+const { mockGetServiceOrder, mockStartOrder, mockCompleteOrder, mockAddProgress, mockGetOrderProgress, mockGetOrderEvents, mockGetDraft, mockSaveDraft, mockDiscardDraft, mockEditProgress, mockNavigate, mockGetUser, mockSupabaseFrom } = vi.hoisted(() => ({
   mockGetServiceOrder: vi.fn(),
   mockStartOrder: vi.fn(),
   mockCompleteOrder: vi.fn(),
   mockAddProgress: vi.fn(),
   mockGetOrderProgress: vi.fn(),
   mockGetOrderEvents: vi.fn(),
+  mockGetDraft: vi.fn(),
+  mockSaveDraft: vi.fn(),
+  mockDiscardDraft: vi.fn(),
+  mockEditProgress: vi.fn(),
   mockNavigate: vi.fn(),
   mockGetUser: vi.fn(),
   mockSupabaseFrom: vi.fn(),
@@ -27,6 +31,10 @@ vi.mock('@/services/serviceOrders.service', () => ({
   addProgress: (...a: unknown[]) => mockAddProgress(...a),
   getOrderProgress: (...a: unknown[]) => mockGetOrderProgress(...a),
   getOrderEvents: (...a: unknown[]) => mockGetOrderEvents(...a),
+  getMyOrderProgressDraft: (...a: unknown[]) => mockGetDraft(...a),
+  saveOrderProgressDraft: (...a: unknown[]) => mockSaveDraft(...a),
+  discardOrderProgressDraft: (...a: unknown[]) => mockDiscardDraft(...a),
+  editOrderProgress: (...a: unknown[]) => mockEditProgress(...a),
 }));
 
 vi.mock('@/config/supabase', () => ({
@@ -83,6 +91,10 @@ beforeEach(() => {
   mockStartOrder.mockResolvedValue(undefined);
   mockCompleteOrder.mockResolvedValue(undefined);
   mockAddProgress.mockResolvedValue(undefined);
+  mockGetDraft.mockResolvedValue(null);
+  mockSaveDraft.mockResolvedValue(undefined);
+  mockDiscardDraft.mockResolvedValue(undefined);
+  mockEditProgress.mockResolvedValue(undefined);
   mockSupabaseFrom.mockReturnValue({
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
@@ -165,5 +177,49 @@ describe('TechServiceOrderDetailPage — changes_requested', () => {
       [{ technician: { id: 'tech-1', full_name: 'Técnico 1' }, is_lead: true }],
     );
     expect(screen.getByText('Corregir instalación')).toBeInTheDocument();
+  });
+});
+
+describe('TechServiceOrderDetailPage — borradores y correcciones', () => {
+  it('guarda un borrador sin enviarlo y lo recupera al reabrir', async () => {
+    await renderWithOrder({ status: 'in_progress' });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar Avance' }));
+    await waitFor(() => expect(mockGetDraft).toHaveBeenCalledWith('order-1'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Descripción de avance' }), { target: { value: 'Revisamos las conexiones.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar borrador' }));
+    await waitFor(() => expect(mockSaveDraft).toHaveBeenCalledWith('order-1', 'Revisamos las conexiones.', 'update'));
+    expect(mockAddProgress).not.toHaveBeenCalled();
+    expect(screen.getByText(/borrador guardado/i)).toBeInTheDocument();
+  });
+
+  it('permite retomar el borrador privado y enviarlo al historial', async () => {
+    mockGetDraft.mockResolvedValue({ note: 'Texto recuperado del servidor', progress_type: 'diagnostic', updated_at: '2026-12-11T10:00:00Z' });
+    await renderWithOrder({ status: 'in_progress' });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar Avance' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Descripción de avance' })).toHaveValue('Texto recuperado del servidor'));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar avance' }));
+    await waitFor(() => expect(mockAddProgress).toHaveBeenCalledWith('order-1', 'Texto recuperado del servidor', 'diagnostic'));
+    expect(screen.queryByRole('dialog', { name: /registrar avance y borrador/i })).not.toBeInTheDocument();
+  });
+
+  it('permite editar sólo los propios avances antes de completar y conserva el original', async () => {
+    mockGetOrderProgress.mockResolvedValue([
+      { id: 'progress-own', technician_id: 'tech-1', note: 'Primera anotación', progress_type: 'update', created_at: '2026-12-11T12:00:00Z' },
+      { id: 'progress-other', technician_id: 'tech-other', note: 'Nota de otro compañero', progress_type: 'diagnostic', created_at: '2026-12-11T12:10:00Z' },
+    ]);
+    await renderWithOrder({ status: 'in_progress' });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Editar avance' })).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Editar avance' }));
+    expect(screen.getByRole('textbox', { name: 'Descripción corregida' })).toHaveValue('Primera anotación');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Descripción corregida' }), { target: { value: 'Primera anotación corregida' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar corrección' }));
+    await waitFor(() => expect(mockEditProgress).toHaveBeenCalledWith('progress-own', 'Primera anotación', 'update', 'Primera anotación corregida', 'update'));
+  });
+
+  it('no ofrece correcciones una vez completada la orden', async () => {
+    mockGetOrderProgress.mockResolvedValue([{ id: 'own', technician_id: 'tech-1', note: 'Trabajo completo', progress_type: 'update', created_at: '2026-12-11T12:00:00Z' }]);
+    await renderWithOrder({ status: 'completed' });
+    expect(screen.queryByRole('button', { name: 'Editar avance' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Registrar Avance' })).not.toBeInTheDocument();
   });
 });
