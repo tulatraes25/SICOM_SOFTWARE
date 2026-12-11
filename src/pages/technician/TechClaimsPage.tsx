@@ -62,6 +62,7 @@ export default function TechClaimsPage() {
   const assigned = claims.filter(c => c.status === 'assigned' && c.assigned_to === userId);
   const inProgress = claims.filter(c => c.status === 'in_progress' && c.assigned_to === userId);
   const visited = claims.filter(c => c.status === 'visited' && c.assigned_to === userId);
+  const resolved = claims.filter(c => c.status === 'resolved' && c.assigned_to === userId);
   const urgentHigh = claims.filter(c => c.priority === 'urgent' || c.priority === 'high');
   const pending = available.length + assigned.length + inProgress.length + visited.length;
 
@@ -116,6 +117,7 @@ export default function TechClaimsPage() {
               <Button size="sm"><CheckCircle size={14} className="mr-1" /> Completar resolución</Button>
             </Link>
           )}
+          {claim.status === 'resolved' && claim.assigned_to === userId && <Link to={`/tecnico/reclamos/${claim.id}`}><Button size="sm"><Eye size={14} className="mr-1" /> Agregar fotos / Ver</Button></Link>}
           <Link to={`/tecnico/reclamos/${claim.id}`}>
             <Button size="sm" variant="outline"><Eye size={14} className="mr-1" /> Ver detalle</Button>
           </Link>
@@ -149,7 +151,7 @@ export default function TechClaimsPage() {
 
         {loading ? (
           <div className="flex justify-center py-12"><div className="w-8 h-8 border-4 border-secondary border-t-transparent rounded-full animate-spin" /></div>
-        ) : pending === 0 ? (
+        ) : pending === 0 && resolved.length === 0 ? (
           <div className="text-center py-12">
             <CheckCircle size={48} className="mx-auto text-success mb-4" />
             <p className="text-lg font-medium text-gray-900">No tenés reclamos pendientes</p>
@@ -184,6 +186,14 @@ export default function TechClaimsPage() {
                 <h3 className="text-sm font-bold text-purple-700 uppercase tracking-wide mb-3">Pendientes de Resolver ({visited.length})</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {visited.map(c => renderCard(c))}
+                </div>
+              </div>
+            )}
+            {resolved.length > 0 && (
+              <div>
+                <h3 className="text-sm font-bold text-green-700 uppercase tracking-wide mb-3">Resueltos, pendientes de cierre — fotos disponibles ({resolved.length})</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {resolved.map(c => renderCard(c))}
                 </div>
               </div>
             )}
