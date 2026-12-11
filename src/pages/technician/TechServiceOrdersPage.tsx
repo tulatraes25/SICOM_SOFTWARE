@@ -54,7 +54,7 @@ export default function TechServiceOrdersPage() {
     const p = PRIORITY_STYLE[order.priority] || PRIORITY_STYLE.normal;
     const caseNum = order.service_case?.case_number;
     const caseMode = order.service_case?.numbering_mode;
-    const numLabel = caseMode === 'test' ? `PRUEBA N.º ${caseNum}` : `N.º ${caseNum}`;
+    const numLabel = caseNum ? (caseMode === 'test' ? `PRUEBA N.º ${caseNum}` : `N.º ${caseNum}`) : 'Orden disponible';
 
     return (
       <div key={order.id} className={`rounded-lg border-2 ${p.border} ${p.bg} p-4`}>
