@@ -288,7 +288,7 @@ BEGIN
   VALUES(p_claim_id,'status_changed',auth.uid(),jsonb_build_object('to','in_progress'));
   RETURN jsonb_build_object('success',true);
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION public.start_claim_work(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.start_claim_work(uuid) TO authenticated;
 
@@ -335,7 +335,7 @@ BEGIN
   VALUES(p_order_id,'progress_added',auth.uid(),jsonb_build_object('type',p_progress_type));
   RETURN jsonb_build_object('success',true);
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION public.add_service_order_progress(uuid,text,text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.add_service_order_progress(uuid,text,text) TO authenticated;
 
