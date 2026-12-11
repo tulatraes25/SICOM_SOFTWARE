@@ -5,7 +5,7 @@ import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
-import { getServiceOrder, assignTechnician, cancelOrder, approveOrder, requestCorrections, getOrderEvents, getOrderProgress, addProgress, generateOrderPDF, getOrderPDFUrl } from '@/services/serviceOrders.service';
+import { getServiceOrder, assignTechnician, cancelOrder, approveOrder, requestCorrections, getOrderEvents, getOrderProgress, addProgress, generateOrderPDF, getOrderPDFUrl, publishOpenServiceOrder } from '@/services/serviceOrders.service';
 import type { ServiceOrderEvent, ServiceOrderProgress } from '@/services/serviceOrders.service';
 import ServiceOrderReportPDF from '@/components/pdf/ServiceOrderReportPDF';
 import SendOrderEmailModal from '@/components/serviceOrders/SendOrderEmailModal';
@@ -13,6 +13,7 @@ import { SERVICE_ORDER_STATUS_LABELS, SERVICE_ORDER_TYPE_LABELS, CLAIM_PRIORITY_
 import type { ServiceOrder } from '@/types/database';
 import { ArrowLeft, AlertCircle, Mail } from 'lucide-react';
 import { supabase } from '@/config/supabase';
+import WorkEvidencePanel from '@/components/work/WorkEvidencePanel';
 
 const STATUS_BADGE: Record<string, 'default' | 'success' | 'warning' | 'danger' | 'info'> = {
   draft: 'default', ready: 'info', assigned: 'warning', in_progress: 'warning', visited: 'info',
@@ -164,6 +165,7 @@ export default function ServiceOrderDetailPage() {
   const isReviewable = order.status === 'completed';
   const canAssign = ['draft', 'ready', 'assigned'].includes(order.status);
   const assignedTech = order.technicians?.[0];
+  const canPublishOpen = ['draft','ready'].includes(order.status) && !order.open_to_all && !assignedTech;
 
   return (
     <DashboardLayout role="admin" title={`Orden ${numLabel}`}>
@@ -177,7 +179,8 @@ export default function ServiceOrderDetailPage() {
             </div>
           </div>
           <div className="flex gap-2 flex-wrap">
-            {canAssign && <Button onClick={openAssignModal}>Asignar técnico</Button>}
+            {canAssign && !order.open_to_all && <Button onClick={openAssignModal}>Asignar técnico</Button>}
+            {canPublishOpen && <Button variant="outline" onClick={() => void handleAction(() => publishOpenServiceOrder(id!))} disabled={actionLoading}>Publicar para todos los técnicos</Button>}
             {isReviewable && <>
               <Button variant="outline" onClick={() => setShowCorrectionsModal(true)}>Solicitar correcciones</Button>
               <Button onClick={() => setShowApproveModal(true)}>Aprobar orden</Button>
@@ -219,6 +222,8 @@ export default function ServiceOrderDetailPage() {
               {order.reviewer_notes && <div className="p-3 bg-warning/5 border border-warning/20 rounded"><span className="text-gray-500">Observaciones del revisor:</span><p className="mt-1">{order.reviewer_notes}</p></div>}
             </CardContent></Card>
 
+            <WorkEvidencePanel entityType="service_order" entityId={order.id} canUpload={['ready','assigned','in_progress','visited','changes_requested'].includes(order.status)} />
+
             {progress.length > 0 && (
               <Card><CardHeader><h3 className="font-semibold">Avances</h3></CardHeader><CardContent>
                 <div className="space-y-2">{progress.map((p) => (
@@ -254,9 +259,9 @@ export default function ServiceOrderDetailPage() {
               <div><span className="text-gray-500">Edificio: </span>{order.building?.name || '-'}</div>
               <div><span className="text-gray-500">Ascensor: </span>{order.elevator?.code || '-'}</div>
               {assignedTech ? (
-                <div><span className="text-gray-500">Técnico asignado: </span>{assignedTech.technician?.full_name || '-'}</div>
+                <div><span className="text-gray-500">Técnicos participantes: </span>{order.technicians?.map(t => t.technician?.full_name || 'Técnico').join(', ')}</div>
               ) : (
-                <div><span className="text-gray-500">Técnico asignado: </span><span className="text-gray-400 italic">Sin asignar</span></div>
+                <div><span className="text-gray-500">Técnico asignado: </span><span className="text-gray-400 italic">{order.open_to_all ? 'Abierta a todos los técnicos' : 'Sin asignar'}</span></div>
               )}
             </CardContent></Card>
           </div>
