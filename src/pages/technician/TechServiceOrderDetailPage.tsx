@@ -72,7 +72,7 @@ export default function TechServiceOrderDetailPage() {
 
   const caseNum = order.service_case?.case_number;
   const caseMode = order.service_case?.numbering_mode;
-  const numLabel = caseMode === 'test' ? `PRUEBA N.º ${caseNum}` : `N.º ${caseNum}`;
+  const numLabel = caseNum ? (caseMode === 'test' ? `PRUEBA N.º ${caseNum}` : `N.º ${caseNum}`) : 'Orden disponible';
   const isCompleted = order.status === 'completed';
   const isChangesRequested = order.status === 'changes_requested';
 
