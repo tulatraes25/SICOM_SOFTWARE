@@ -190,7 +190,7 @@ GRANT EXECUTE ON FUNCTION public.add_service_order_progress(uuid,text,text) TO a
 -- An order cannot be completed while any teammate has a private unsent draft.
 -- The lead receives an actionable error instead of silently stranding evidence.
 CREATE OR REPLACE FUNCTION public.guard_service_order_unsubmitted_drafts()
-RETURNS trigger LANGUAGE plpgsql SET search_path=public,pg_temp AS $draft_guard$
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $draft_guard$
 DECLARE v_pending integer;
 BEGIN
   IF NEW.status='completed' AND OLD.status IS DISTINCT FROM NEW.status THEN
