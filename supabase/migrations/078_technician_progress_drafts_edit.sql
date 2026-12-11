@@ -186,4 +186,27 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.add_service_order_progress(uuid,text,text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.add_service_order_progress(uuid,text,text) TO authenticated;
+
+-- An order cannot be completed while any teammate has a private unsent draft.
+-- The lead receives an actionable error instead of silently stranding evidence.
+CREATE OR REPLACE FUNCTION public.guard_service_order_unsubmitted_drafts()
+RETURNS trigger LANGUAGE plpgsql SET search_path=public,pg_temp AS $
+DECLARE v_pending integer;
+BEGIN
+  IF NEW.status='completed' AND OLD.status IS DISTINCT FROM NEW.status THEN
+    SELECT count(*) INTO v_pending FROM public.service_order_progress_drafts
+      WHERE service_order_id=NEW.id;
+    IF v_pending>0 THEN
+      RAISE EXCEPTION 'Hay % borrador(es) de avance sin enviar. Los técnicos deben enviarlos o descartarlos antes de completar la orden.',v_pending
+        USING ERRCODE='23514';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$;
+DROP TRIGGER IF EXISTS trg_guard_service_order_drafts ON public.service_orders;
+CREATE TRIGGER trg_guard_service_order_drafts
+  BEFORE UPDATE OF status ON public.service_orders
+  FOR EACH ROW EXECUTE FUNCTION public.guard_service_order_unsubmitted_drafts();
+
 COMMIT;
