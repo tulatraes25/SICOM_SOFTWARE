@@ -3,9 +3,10 @@ import { render, screen, waitFor, fireEvent, act, cleanup } from '@testing-libra
 import { MemoryRouter } from 'react-router-dom';
 import ServiceOrderCreatePage from './ServiceOrderCreatePage';
 
-const { mockNavigate, mockCreateServiceOrder, mockSupabaseFrom } = vi.hoisted(() => ({
+const { mockNavigate, mockCreateServiceOrder, mockPublishOpen, mockSupabaseFrom } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
   mockCreateServiceOrder: vi.fn(),
+  mockPublishOpen: vi.fn(),
   mockSupabaseFrom: vi.fn(),
 }));
 
@@ -16,6 +17,7 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('@/services/serviceOrders.service', () => ({
   createServiceOrder: (...a: unknown[]) => mockCreateServiceOrder(...a),
+  publishOpenServiceOrder: (...a: unknown[]) => mockPublishOpen(...a),
 }));
 
 vi.mock('@/config/supabase', () => ({
@@ -52,6 +54,7 @@ function chainWithData(data: unknown = [], error: unknown = null) {
 beforeEach(() => {
   vi.clearAllMocks();
   mockCreateServiceOrder.mockResolvedValue({ order_id: 'new-order', service_case_id: 'sc1', case_number: 1, numbering_mode: 'production', status: 'draft' });
+  mockPublishOpen.mockResolvedValue(undefined);
   mockSupabaseFrom.mockImplementation((table: string) => {
     if (table === 'clients') return chainWithData([{ id: 'c1', name: 'Cliente 1', code: 'C1' }]);
     if (table === 'buildings') return chainWithData([{ id: 'b1', name: 'Edificio 1', code: 'B1' }]);
@@ -194,5 +197,38 @@ describe('ServiceOrderCreatePage — Errores de carga', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(/Error al cargar edificios/);
     });
+  });
+});
+
+describe('ServiceOrderCreatePage — Publicación para todos', () => {
+  it('publica por defecto una orden sin asignar y conserva una sola creación', async () => {
+    renderPage();
+    expect(screen.getByRole('checkbox', { name: 'Publicar para todos los técnicos' })).toBeChecked();
+    const { form } = await fillAllFields();
+    await act(async () => { fireEvent.submit(form); });
+    expect(mockCreateServiceOrder).toHaveBeenCalledTimes(1);
+    expect(mockPublishOpen).toHaveBeenCalledWith('new-order');
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/ordenes-servicio/new-order', { replace: true });
+  });
+
+  it('permite dejar la orden como borrador sin publicarla', async () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Publicar para todos los técnicos' }));
+    const { form } = await fillAllFields();
+    await act(async () => { fireEvent.submit(form); });
+    expect(mockPublishOpen).not.toHaveBeenCalled();
+    expect(mockCreateServiceOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it('si falla la publicación mantiene el id y evita crear otra orden', async () => {
+    mockPublishOpen.mockRejectedValue(new Error('Error de prueba'));
+    renderPage();
+    const { form } = await fillAllFields();
+    await act(async () => { fireEvent.submit(form); });
+    expect(screen.getByRole('alert')).toHaveTextContent(/La orden fue creada/);
+    expect(screen.getByRole('button', { name: /Abrir orden creada sin duplicarla/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Crear Orden' })).toBeDisabled();
+    fireEvent.submit(form);
+    expect(mockCreateServiceOrder).toHaveBeenCalledTimes(1);
   });
 });
