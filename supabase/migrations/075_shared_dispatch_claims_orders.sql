@@ -267,7 +267,7 @@ GRANT EXECUTE ON FUNCTION public.assign_service_order_technicians(uuid,uuid[],uu
 -- El inicio y la resolución siguen siendo exclusivos del responsable técnico,
 -- aun cuando otro técnico pueda ver reclamos disponibles.
 CREATE OR REPLACE FUNCTION public.start_claim_work(p_claim_id uuid)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE v_role text; v_claim public.claims;
 BEGIN
   SELECT role INTO v_role FROM public.profiles
@@ -305,7 +305,7 @@ FOR SELECT TO authenticated USING (
 
 CREATE OR REPLACE FUNCTION public.add_service_order_progress(
   p_order_id uuid,p_note text,p_progress_type text DEFAULT 'update'
-) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE v_role text; v_order public.service_orders;
 BEGIN
   SELECT role INTO v_role FROM public.profiles
