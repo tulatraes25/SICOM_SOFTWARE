@@ -52,13 +52,13 @@ export default function TechClaimDetailPage() {
   const caseMode = (claim.service_case as any)?.numbering_mode;
 
   return (
-    <DashboardLayout role="technician" title={`Reclamo ${caseMode === 'test' ? 'PRUEBA ' : ''}N.º ${caseNum}`}>
+    <DashboardLayout role="technician" title={caseNum ? `Reclamo ${caseMode === 'test' ? 'PRUEBA ' : ''}N.º ${caseNum}` : 'Reclamo disponible'}>
       <div className="space-y-4 2xl:space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <button onClick={() => navigate('/tecnico/reclamos')} className="flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-2"><ArrowLeft size={18} /> Volver</button>
             <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-bold text-gray-900">{caseMode === 'test' ? 'PRUEBA ' : ''}N.º {caseNum}</h2>
+              <h2 className="text-2xl font-bold text-gray-900">{caseNum ? `${caseMode === 'test' ? 'PRUEBA ' : ''}N.º ${caseNum}` : 'Reclamo disponible'}</h2>
               <Badge variant={STATUS_BADGE[claim.status] || 'default'}>{CLAIM_STATUS_LABELS[claim.status]}</Badge>
               <Badge variant={PRIORITY_BADGE[claim.priority]}>{CLAIM_PRIORITY_LABELS[claim.priority]}</Badge>
             </div>
