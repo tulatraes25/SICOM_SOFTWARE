@@ -263,4 +263,80 @@ $$;
 REVOKE ALL ON FUNCTION public.assign_service_order_technicians(uuid,uuid[],uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.assign_service_order_technicians(uuid,uuid[],uuid) TO authenticated;
 
+
+-- El inicio y la resolución siguen siendo exclusivos del responsable técnico,
+-- aun cuando otro técnico pueda ver reclamos disponibles.
+CREATE OR REPLACE FUNCTION public.start_claim_work(p_claim_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $
+DECLARE v_role text; v_claim public.claims;
+BEGIN
+  SELECT role INTO v_role FROM public.profiles
+  WHERE id=auth.uid() AND active=true AND coalesce(is_active,true)=true;
+  IF v_role NOT IN ('admin','supervisor','technician') OR v_role IS NULL THEN
+    RETURN jsonb_build_object('error','Sin permisos');
+  END IF;
+  SELECT * INTO v_claim FROM public.claims WHERE id=p_claim_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('error','Reclamo no encontrado'); END IF;
+  IF v_role='technician' AND v_claim.assigned_to IS DISTINCT FROM auth.uid() THEN
+    RETURN jsonb_build_object('error','No estás asignado a este reclamo');
+  END IF;
+  IF v_claim.status <> 'assigned' THEN
+    RETURN jsonb_build_object('error','Solo reclamos asignados pueden iniciarse');
+  END IF;
+  UPDATE public.claims SET status='in_progress', updated_at=now() WHERE id=p_claim_id;
+  INSERT INTO public.claim_events(claim_id,event_type,performed_by,details)
+  VALUES(p_claim_id,'status_changed',auth.uid(),jsonb_build_object('to','in_progress'));
+  RETURN jsonb_build_object('success',true);
+END;
+$;
+REVOKE ALL ON FUNCTION public.start_claim_work(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.start_claim_work(uuid) TO authenticated;
+
+-- La escritura de avances debe atravesar el RPC y verificar pertenencia:
+-- un técnico no puede crear por REST avances de órdenes ajenas o cerradas.
+DROP POLICY IF EXISTS sop_technician_all ON public.service_order_progress;
+DROP POLICY IF EXISTS sop_technician_select_own ON public.service_order_progress;
+CREATE POLICY sop_technician_select_own ON public.service_order_progress
+FOR SELECT TO authenticated USING (
+  technician_id=(SELECT auth.uid()) AND
+  EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=(SELECT auth.uid())
+    AND p.role='technician' AND p.active=true AND coalesce(p.is_active,true)=true)
+);
+
+CREATE OR REPLACE FUNCTION public.add_service_order_progress(
+  p_order_id uuid,p_note text,p_progress_type text DEFAULT 'update'
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $
+DECLARE v_role text; v_order public.service_orders;
+BEGIN
+  SELECT role INTO v_role FROM public.profiles
+    WHERE id=auth.uid() AND active=true AND coalesce(is_active,true)=true;
+  IF v_role NOT IN ('admin','supervisor','technician') OR v_role IS NULL THEN
+    RETURN jsonb_build_object('error','Sin permisos');
+  END IF;
+  SELECT * INTO v_order FROM public.service_orders WHERE id=p_order_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('error','Orden no encontrada'); END IF;
+  IF v_order.status NOT IN ('in_progress','visited','changes_requested') THEN
+    RETURN jsonb_build_object('error','Solo se agregan avances a trabajos en ejecución');
+  END IF;
+  IF v_role='technician' AND NOT EXISTS(
+    SELECT 1 FROM public.service_order_technicians
+    WHERE service_order_id=p_order_id AND technician_id=auth.uid()
+  ) THEN
+    RETURN jsonb_build_object('error','Debés participar en la orden para registrar un avance');
+  END IF;
+  IF p_note IS NULL OR length(btrim(p_note)) NOT BETWEEN 1 AND 2000 OR
+     p_progress_type NOT IN ('update','diagnostic','material_needed','waiting_client',
+       'waiting_parts','safety_stop','completion_note') THEN
+    RETURN jsonb_build_object('error','Completá una nota y un tipo de avance válidos');
+  END IF;
+  INSERT INTO public.service_order_progress(service_order_id,technician_id,note,progress_type)
+  VALUES(p_order_id,auth.uid(),btrim(p_note),p_progress_type);
+  INSERT INTO public.service_order_events(service_order_id,event_type,performed_by,details)
+  VALUES(p_order_id,'progress_added',auth.uid(),jsonb_build_object('type',p_progress_type));
+  RETURN jsonb_build_object('success',true);
+END;
+$;
+REVOKE ALL ON FUNCTION public.add_service_order_progress(uuid,text,text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.add_service_order_progress(uuid,text,text) TO authenticated;
+
 COMMIT;
