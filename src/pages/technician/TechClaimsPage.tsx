@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
-import { listClaims, startWork } from '@/services/claims.service';
+import { listClaims, startWork, takeOpenClaim } from '@/services/claims.service';
 import { CLAIM_PRIORITY_LABELS } from '@/types/database';
 import type { Claim } from '@/types/database';
 import { Eye, Play, Clock, CheckCircle } from 'lucide-react';
@@ -48,7 +48,7 @@ export default function TechClaimsPage() {
 
   const loadClaims = async () => {
     setLoading(true);
-    try { const result = await listClaims({ assigned_to: userId }); setClaims(result.data); }
+    try { const result = await listClaims({ limit: 500 }); setClaims(result.data); }
     catch (err) { console.error(err); } finally { setLoading(false); }
   };
 
@@ -58,11 +58,19 @@ export default function TechClaimsPage() {
     catch (err: any) { alert(err?.message || 'Error'); } finally { setActionLoading(null); }
   };
 
-  const assigned = claims.filter(c => c.status === 'assigned');
-  const inProgress = claims.filter(c => c.status === 'in_progress');
-  const visited = claims.filter(c => c.status === 'visited');
+  const available = claims.filter(c => c.status === 'open' && !c.assigned_to);
+  const assigned = claims.filter(c => c.status === 'assigned' && c.assigned_to === userId);
+  const inProgress = claims.filter(c => c.status === 'in_progress' && c.assigned_to === userId);
+  const visited = claims.filter(c => c.status === 'visited' && c.assigned_to === userId);
   const urgentHigh = claims.filter(c => c.priority === 'urgent' || c.priority === 'high');
-  const pending = assigned.length + inProgress.length + visited.length;
+  const pending = available.length + assigned.length + inProgress.length + visited.length;
+
+  const handleTake = async (claimId: string) => {
+    setActionLoading(claimId);
+    try { await takeOpenClaim(claimId); await loadClaims(); }
+    catch (err: unknown) { alert(err instanceof Error ? err.message : 'No se pudo tomar el reclamo. Actualizá el listado.'); }
+    finally { setActionLoading(null); }
+  };
 
   const renderCard = (claim: Claim) => {
     const p = PRIORITY_STYLE[claim.priority] || PRIORITY_STYLE.normal;
@@ -88,6 +96,11 @@ export default function TechClaimsPage() {
           {delay && <span className={`font-medium ${p.text}`}>{delay}</span>}
         </div>
         <div className="flex gap-2">
+          {claim.status === 'open' && !claim.assigned_to && (
+            <Button size="sm" disabled={actionLoading === claim.id} onClick={() => void handleTake(claim.id)}>
+              <Play size={14} className="mr-1" /> Tomar reclamo
+            </Button>
+          )}
           {claim.status === 'assigned' && (
             <Button size="sm" onClick={() => handleStartWork(claim.id)} disabled={actionLoading === claim.id}>
               <Play size={14} className="mr-1" /> Comenzar atención
@@ -112,13 +125,13 @@ export default function TechClaimsPage() {
   };
 
   return (
-    <DashboardLayout role="technician" title="Mis Reclamos">
+    <DashboardLayout role="technician" title="Reclamos y disponibles">
       <div className="space-y-4 2xl:space-y-6">
         {/* Summary cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center">
-            <p className="text-xl 2xl:text-2xl font-bold text-blue-700">{assigned.length}</p>
-            <p className="text-xs text-blue-600">Nuevos</p>
+            <p className="text-xl 2xl:text-2xl font-bold text-blue-700">{assigned.length + available.length}</p>
+            <p className="text-xs text-blue-600">Nuevos / disponibles</p>
           </div>
           <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 text-center">
             <p className="text-xl 2xl:text-2xl font-bold text-yellow-700">{inProgress.length}</p>
@@ -140,10 +153,16 @@ export default function TechClaimsPage() {
           <div className="text-center py-12">
             <CheckCircle size={48} className="mx-auto text-success mb-4" />
             <p className="text-lg font-medium text-gray-900">No tenés reclamos pendientes</p>
-            <p className="text-sm text-gray-500">Las nuevas asignaciones aparecerán aquí.</p>
+            <p className="text-sm text-gray-500">Los reclamos sin asignar aparecerán aquí para todos los técnicos.</p>
           </div>
         ) : (
           <div className="space-y-4 2xl:space-y-6">
+            {available.length > 0 && (
+              <div>
+                <h3 className="text-sm font-bold text-blue-700 uppercase tracking-wide mb-3">Disponibles para tomar ({available.length})</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{available.map(c => renderCard(c))}</div>
+              </div>
+            )}
             {assigned.length > 0 && (
               <div>
                 <h3 className="text-sm font-bold text-blue-700 uppercase tracking-wide mb-3">Nuevos Reclamos ({assigned.length})</h3>

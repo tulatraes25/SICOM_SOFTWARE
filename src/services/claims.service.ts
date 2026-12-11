@@ -98,3 +98,10 @@ export async function getClaimEvents(claimId: string) {
   if (error) throw error;
   return data || [];
 }
+
+/** Reclamos abiertos: toma atómica para evitar dos técnicos simultáneos. */
+export async function takeOpenClaim(claimId: string): Promise<void> {
+  const { data, error } = await supabase.rpc('take_open_claim', { p_claim_id: claimId });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+}
