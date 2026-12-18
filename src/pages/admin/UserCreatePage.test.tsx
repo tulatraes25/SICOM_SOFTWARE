@@ -366,7 +366,7 @@ describe('UserCreatePage — Normalización', () => {
     expect(screen.getByText(/incluidos otros administradores/i)).toBeInTheDocument();
     submitForm();
     await waitFor(() => expect(mockCreateUser).toHaveBeenCalledWith(expect.objectContaining({ role: 'admin' })));
-    expect(screen.getByRole('status')).toHaveTextContent('Usuario creado correctamente');
+    expect(await screen.findByRole('status')).toHaveTextContent('Usuario creado correctamente');
   });
 
   it('envía campos exactos y normalizados', async () => {
