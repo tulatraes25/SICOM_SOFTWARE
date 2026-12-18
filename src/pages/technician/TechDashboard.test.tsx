@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import TechDashboard from './TechDashboard';
 
@@ -121,7 +121,7 @@ describe('TechDashboard — Estados de mantenimiento', () => {
 describe('TechDashboard — Fechas', () => {
   it('fechas DATE no se desplazan (usa formatDateOnlyEsAR)', async () => {
     mockListMyServiceRecords.mockResolvedValue([
-      makeRecord({ id: 'r1', service_date: '2026-08-03' }),
+      makeRecord({ id: 'r1', status: 'submitted', service_date: '2026-08-03' }),
     ]);
     render(<MemoryRouter><TechDashboard /></MemoryRouter>);
     await waitFor(() => {
@@ -133,9 +133,9 @@ describe('TechDashboard — Fechas', () => {
 describe('TechDashboard — Orden', () => {
   it('orden descendente por created_at', async () => {
     mockListMyServiceRecords.mockResolvedValue([
-      makeRecord({ id: 'r2', created_at: '2026-08-03T10:00:00Z' }),
-      makeRecord({ id: 'r3', created_at: '2026-08-02T10:00:00Z' }),
-      makeRecord({ id: 'r1', created_at: '2026-08-01T10:00:00Z' }),
+      makeRecord({ id: 'r2', status: 'submitted', created_at: '2026-08-03T10:00:00Z' }),
+      makeRecord({ id: 'r3', status: 'submitted', created_at: '2026-08-02T10:00:00Z' }),
+      makeRecord({ id: 'r1', status: 'submitted', created_at: '2026-08-01T10:00:00Z' }),
     ]);
     render(<MemoryRouter><TechDashboard /></MemoryRouter>);
     await waitFor(() => {
@@ -153,7 +153,8 @@ describe('TechDashboard — Error', () => {
     mockListMyServiceRecords.mockRejectedValue(new Error('Falló la carga'));
     render(<MemoryRouter><TechDashboard /></MemoryRouter>);
     await waitFor(() => {
-      expect(screen.getByText('No hay mantenimientos registrados')).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent('Falló la carga');
+      expect(screen.getByRole('button', { name: /Reintentar/ })).toBeInTheDocument();
     });
   });
 });
@@ -166,5 +167,59 @@ describe('TechDashboard — Registro inexistente', () => {
       expect(screen.getByText('No hay mantenimientos registrados')).toBeInTheDocument();
     });
     expect(screen.getByText('Cargar Primer Mantenimiento')).toBeInTheDocument();
+  });
+});
+
+describe('TechDashboard — Acceso móvil a borradores', () => {
+  it('permite continuar directamente el borrador desde el inicio', async () => {
+    mockListMyServiceRecords.mockResolvedValue([
+      makeRecord({
+        id: 'draft-1', status: 'draft', elevator: {
+          code: 'ASC-01/01', building: { name: 'APART HOTEL MITRE' },
+        },
+      }),
+    ]);
+    render(<MemoryRouter><TechDashboard /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByText('Mis borradores pendientes (1)')).toBeInTheDocument());
+    const link = screen.getByRole('link', { name: 'Continuar borrador ASC-01/01' });
+    expect(link).toHaveAttribute('href', '/tecnico/mantenimientos/draft-1');
+    expect(screen.getByRole('button', { name: 'Filtrar por Borradores: 1' })).toBeInTheDocument();
+  });
+
+  it('muestra un borrador antiguo aunque no esté entre los diez más recientes', async () => {
+    mockListMyServiceRecords.mockResolvedValue([
+      ...Array.from({ length: 15 }, (_, index) => makeRecord({
+        id: `review-${index}`,
+        status: 'submitted',
+        elevator: { code: `ASC-${index}`, building: { name: `Edificio ${index}` } },
+      })),
+      makeRecord({ id: 'old-draft', status: 'draft', elevator: {
+        code: 'ASC-ANTIGUO', building: { name: 'Edificio antiguo' },
+      } }),
+    ]);
+    render(<MemoryRouter><TechDashboard /></MemoryRouter>);
+    const draft = await screen.findByRole('link', { name: 'Continuar borrador ASC-ANTIGUO' });
+    expect(draft).toHaveAttribute('href', '/tecnico/mantenimientos/old-draft');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar por Borradores: 1' }));
+    expect(screen.getByText('Todos mis borradores')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Abrir borrador ASC-ANTIGUO' })).toHaveAttribute('href', '/tecnico/mantenimientos/old-draft');
+    expect(screen.queryByRole('link', { name: 'Ver mantenimiento ASC-0' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver recientes' }));
+    expect(screen.getByText('Mis Mantenimientos Recientes')).toBeInTheDocument();
+  });
+
+  it('filtra los enviados a revisión y permite restaurar el listado', async () => {
+    mockListMyServiceRecords.mockResolvedValue([
+      makeRecord({ id: 'r1', status: 'submitted' }),
+      makeRecord({ id: 'r2', status: 'in_review' }),
+      makeRecord({ id: 'r3', status: 'approved' }),
+    ]);
+    render(<MemoryRouter><TechDashboard /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Filtrar por En Revisión: 2' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar por En Revisión: 2' }));
+    expect(screen.getByText('Mantenimientos enviados a revisión')).toBeInTheDocument();
+    expect(screen.getAllByRole('link').filter(link => link.getAttribute('href')?.startsWith('/tecnico/mantenimientos/'))).toHaveLength(2);
   });
 });
