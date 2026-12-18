@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { COMPANY_NAME, COMPANY_WEBSITE } from '@/config/constants';
@@ -10,7 +10,8 @@ import { Eye, EyeOff, ExternalLink } from 'lucide-react';
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, loading: authLoading, isAuthenticated, getRedirectPath } = useAuth();
+  const { login, loading: authLoading, error: authError, isAuthenticated, getRedirectPath } = useAuth();
+  const submitting = useRef(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -30,22 +31,28 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
     setError('');
     setLoading(true);
 
-    const result = await login(email, password);
-
-    if (result.error) {
-      setError(result.error);
+    try {
+      const result = await login(email, password);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      if (result.profile) {
+        navigate(getRedirectPath(), { replace: true });
+      } else {
+        setError('No se pudo completar el inicio de sesión. Reintentá.');
+      }
+    } catch {
+      setError('No se pudo conectar con SICOM. Revisá tu señal e intentá nuevamente.');
+    } finally {
+      submitting.current = false;
       setLoading(false);
-      return;
     }
-
-    if (result.profile) {
-      navigate(getRedirectPath(), { replace: true });
-    }
-
-    setLoading(false);
   };
 
   return (
@@ -124,9 +131,9 @@ export default function LoginPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            {error && (
+            {(error || (!authLoading && authError)) && (
               <div role="alert" className="p-3 bg-danger/10 border border-danger/30 rounded-lg text-danger text-sm">
-                {error}
+                {error || authError}
               </div>
             )}
 
