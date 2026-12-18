@@ -6,10 +6,11 @@ const baseURL = 'http://127.0.0.1:4173';
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: '**/technician-mobile.spec.ts',
+  testMatch: '**/technician-*.spec.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  maxFailures: process.env.CI ? 4 : undefined,
   workers: process.env.CI ? 2 : undefined,
   timeout: 30_000,
   expect: { timeout: 8_000 },

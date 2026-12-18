@@ -6,11 +6,8 @@ import { getLocalDateInputValue } from '@/lib/dateUtils';
 import { withRequestTimeout } from '@/lib/requestTimeout';
 import {
   getServiceRecordById,
-  createServiceRecord,
-  updateServiceRecord,
+  saveServiceRecordDraft,
   submitServiceRecord,
-  createChecklistItems,
-  deleteChecklistByServiceRecord,
 } from '@/services/serviceRecords.service';
 import { createAuditLog } from '@/services/audit.service';
 import ServiceChecklist, { createDefaultChecklist, ensureLatestChecklistItems } from '@/components/service/ServiceChecklist';
@@ -44,6 +41,7 @@ export default function ServiceRecordForm() {
   const [recordStatus, setRecordStatus] = useState<string>('draft');
   const loadVersion = useRef(0);
   const saveInFlight = useRef<number | null>(null);
+  const draftAttemptId = useRef<string | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   
   const [formData, setFormData] = useState<{
@@ -71,6 +69,7 @@ export default function ServiceRecordForm() {
     setError('');
     setElevator(null);
     saveInFlight.current = null;
+    draftAttemptId.current = null;
     setSaving(false);
     try {
       if (recordId) {
@@ -170,39 +169,25 @@ export default function ServiceRecordForm() {
     if (version === loadVersion.current) setError('');
     
     try {
-      let currentRecordId = savedRecordId;
-
-      if (currentRecordId) {
-        await updateServiceRecord(currentRecordId, formData);
-      } else {
-        const record = await createServiceRecord({
-          elevator_id: elevator.id,
-          technician_id: user.id,
-          ...formData,
-        });
-        currentRecordId = record.id;
-        if (version === loadVersion.current) {
-          setSavedRecordId(record.id);
-          setRecordStatus('draft');
-        }
+      // Retain the UUID if the server committed but its HTTP response was lost.
+      // A retry saves that same draft instead of inserting another maintenance.
+      const currentRecordId = savedRecordId || draftAttemptId.current || crypto.randomUUID();
+      if (!savedRecordId) draftAttemptId.current = currentRecordId;
+      const record = await saveServiceRecordDraft(currentRecordId, elevator.id, formData, checklist);
+      if (version === loadVersion.current) {
+        setSavedRecordId(record.id);
+        setRecordStatus(record.status);
       }
 
-      await deleteChecklistByServiceRecord(currentRecordId);
-      await createChecklistItems(
-        checklist.map(item => ({
-          service_record_id: currentRecordId!,
-          ...item,
-        }))
-      );
-
-      await createAuditLog({
-        action: isEditing ? 'update' : 'create',
+      // Audit transport failure must not report a committed save as unsuccessful.
+      void createAuditLog({
+        action: savedRecordId ? 'update' : 'create',
         entity_type: 'service_record',
-        entity_id: currentRecordId,
+        entity_id: record.id,
         new_data: formData,
-      });
+      }).catch(() => {});
 
-      return currentRecordId;
+      return record.id;
     } catch (err: any) {
       if (version === loadVersion.current) setError(err?.message || 'Error al guardar');
       return null;
@@ -229,7 +214,10 @@ export default function ServiceRecordForm() {
     saveInFlight.current = version;
     setSaving(true);
     try {
-      await saveDraft(version);
+      const id = await saveDraft(version);
+      if (id && version === loadVersion.current && !recordId) {
+        navigate(`/tecnico/mantenimientos/${id}/editar`, { replace: true });
+      }
     } finally {
       if (saveInFlight.current === version) saveInFlight.current = null;
       if (version === loadVersion.current) setSaving(false);
@@ -253,11 +241,11 @@ export default function ServiceRecordForm() {
       const id = await saveDraft(version);
       if (!id) return;
       await submitServiceRecord(id);
-      await createAuditLog({
+      void createAuditLog({
         action: 'submit',
         entity_type: 'service_record',
         entity_id: id,
-      });
+      }).catch(() => {});
       if (version === loadVersion.current) navigate('/tecnico');
     } catch (err: any) {
       if (version === loadVersion.current) setError(err?.message || 'Error al enviar a revisión');

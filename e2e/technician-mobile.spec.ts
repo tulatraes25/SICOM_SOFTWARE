@@ -1,318 +1,4 @@
-import { test as base, expect, type Locator, type Page, type Route } from '@playwright/test';
-
-const LOCAL_ORIGIN = 'http://127.0.0.1:4173';
-const FICTIONAL_API = 'https://example.supabase.co';
-const USER_ID = '10000000-0000-4000-8000-000000000001';
-const ELEVATOR_ID = '20000000-0000-4000-8000-000000000001';
-const RECORD_ID = '30000000-0000-4000-8000-000000000001';
-const VISIT_ID = '40000000-0000-4000-8000-000000000001';
-const DATE = '2026-12-01';
-const TIMESTAMP = `${DATE}T12:00:00Z`;
-const BUILDING_NAME = 'Edificio de Prueba Mirador del Lago — Torre Norte';
-const ELEVATOR_CODE = 'QA-ASC-001';
-
-const fixtureUser = {
-  id: USER_ID,
-  aud: 'authenticated',
-  role: 'authenticated',
-  email: 'tecnico-visual@example.test',
-  email_confirmed_at: TIMESTAMP,
-  app_metadata: { provider: 'email', providers: ['email'] },
-  user_metadata: {},
-  identities: [],
-  created_at: TIMESTAMP,
-  updated_at: TIMESTAMP,
-};
-
-const fixtureProfile = {
-  id: USER_ID,
-  full_name: 'Técnico de Prueba Visual',
-  email: fixtureUser.email,
-  role: 'technician',
-  active: true,
-  is_active: true,
-  must_change_password: false,
-  temporary_password_issued_at: null,
-  password_changed_at: null,
-  created_at: TIMESTAMP,
-  updated_at: TIMESTAMP,
-};
-
-const fixtureElevator = {
-  id: ELEVATOR_ID,
-  code: ELEVATOR_CODE,
-  building_id: '50000000-0000-4000-8000-000000000001',
-  manufacturer: 'Fabricante de Prueba',
-  model: 'Modelo QA',
-  operational_status: 'operativo',
-  conservation_status: 'conforme',
-  contractual_status: 'activo',
-  active: true,
-  building: {
-    id: '50000000-0000-4000-8000-000000000001',
-    name: BUILDING_NAME,
-    address: 'Calle de Prueba 123',
-    locality: 'Localidad de Prueba',
-    client: { name: 'Cliente Ficticio' },
-  },
-  created_at: TIMESTAMP,
-  updated_at: TIMESTAMP,
-};
-
-interface ChecklistRow {
-  id?: string;
-  service_record_id: string;
-  item_name: string;
-  status: string;
-  notes: string;
-}
-
-function makeChecklist(): ChecklistRow[] {
-  return [
-    'Estado de puertas',
-    'Botonera de cabina',
-    'Botoneras de piso',
-    'Nivelación',
-    'Iluminación de cabina',
-    'Sala de máquinas',
-    'Estado de control',
-    'Estado de máquina de tracción y cables',
-    'Estado del sistema hidráulico',
-    'Sistema de freno',
-    'Ruidos o vibraciones',
-    'Limpieza general',
-    'Seguridad general',
-  ].map((item_name, index) => ({
-    id: `60000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-    service_record_id: RECORD_ID,
-    item_name,
-    status: item_name.includes('hidráulico') ? 'na' : 'ok',
-    notes: index === 0 ? 'Observación ficticia guardada para comprobar la lectura.' : '',
-  }));
-}
-
-function makeRecord() {
-  return {
-    id: RECORD_ID,
-    elevator_id: ELEVATOR_ID,
-    technician_id: USER_ID,
-    status: 'draft',
-    service_date: DATE,
-    service_type: 'preventivo',
-    operational_status_at_service: 'operativo',
-    conservation_status_at_service: 'conforme',
-    description: 'Mantenimiento ficticio para pruebas de navegación móvil.',
-    observations: '',
-    technical_report: 'Informe ficticio de comprobación visual.',
-    elevator: fixtureElevator,
-    checklist: makeChecklist(),
-    photos: [],
-    created_at: TIMESTAMP,
-    updated_at: TIMESTAMP,
-  };
-}
-
-const fixtureVisit = {
-  id: VISIT_ID,
-  elevator_id: ELEVATOR_ID,
-  technician_id: USER_ID,
-  registered_by: USER_ID,
-  entry_number: 7,
-  visit_date: DATE,
-  registered_at: TIMESTAMP,
-  entry_type: 'preventive_maintenance',
-  origin_type: 'maintenance',
-  title: 'Visita ficticia de comprobación',
-  description: 'Registro ficticio para verificar que el botón de apertura se ve en el celular.',
-  status: 'approved',
-  is_rectification: false,
-  check_in_at: TIMESTAMP,
-  check_out_at: `${DATE}T12:30:00Z`,
-  duration_minutes: 30,
-  elevator: fixtureElevator,
-  technician: { full_name: fixtureProfile.full_name, email: fixtureProfile.email },
-  created_at: TIMESTAMP,
-  updated_at: TIMESTAMP,
-};
-
-type CapturedWrite = { table: string; method: string; body: Record<string, unknown> | ChecklistRow[] | null };
-
-class FictionalBackend {
-  record = makeRecord();
-  writes: CapturedWrite[] = [];
-  unexpectedRequests: string[] = [];
-  failNextSave = false;
-
-  async json(route: Route, value: unknown, status = 200, count?: number) {
-    await route.fulfill({
-      status,
-      contentType: 'application/json',
-      headers: {
-        'access-control-allow-origin': '*',
-        'access-control-allow-headers': '*',
-        'access-control-expose-headers': 'content-range',
-        ...(count === undefined ? {} : { 'content-range': count > 0 ? `0-${count - 1}/${count}` : '*/0' }),
-      },
-      body: status === 204 ? '' : JSON.stringify(value),
-    });
-  }
-
-  async handle(route: Route) {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (url.origin === LOCAL_ORIGIN) {
-      await route.continue();
-      return;
-    }
-
-    // No request to a real API or another external host may leave this test.
-    if (url.origin !== FICTIONAL_API) {
-      this.unexpectedRequests.push(`${request.method()} ${url.origin}${url.pathname}`);
-      await route.abort('blockedbyclient');
-      return;
-    }
-    if (request.method() === 'OPTIONS') {
-      await this.json(route, null, 204);
-      return;
-    }
-    if (url.pathname === '/auth/v1/user') {
-      await this.json(route, fixtureUser);
-      return;
-    }
-
-    const table = url.pathname.replace('/rest/v1/', '');
-    const single = (request.headers().accept || '').includes('application/vnd.pgrst.object+json');
-    const method = request.method();
-
-    if (method === 'GET' || method === 'HEAD') {
-      let rows: unknown[] | undefined;
-      if (table === 'profiles') rows = [fixtureProfile];
-      if (table === 'elevators') rows = [fixtureElevator];
-      if (table === 'service_records') rows = [this.record];
-      if (table === 'service_checklist_items') rows = this.record.checklist;
-      if (table === 'elevator_visit_entries') rows = [fixtureVisit];
-      if (['claims', 'service_order_technicians', 'service_orders', 'user_signatures', 'service_photos'].includes(table)) rows = [];
-      if (rows) {
-        await this.json(route, single ? rows[0] ?? null : rows, 200, rows.length);
-        return;
-      }
-    }
-
-    if (['PATCH', 'POST', 'DELETE'].includes(method)) {
-      const body = request.postData() ? request.postDataJSON() as CapturedWrite['body'] : null;
-      if (['service_records', 'service_checklist_items', 'audit_logs'].includes(table)) {
-        this.writes.push({ table, method, body });
-        if (table === 'service_records' && method === 'PATCH') {
-          if (this.failNextSave) {
-            this.failNextSave = false;
-            await this.json(route, { code: 'TEST_SAVE_FAILURE', message: 'No se pudo guardar la prueba. Reintentá.', details: null, hint: null }, 503);
-            return;
-          }
-          Object.assign(this.record, body);
-          await this.json(route, single ? this.record : [this.record]);
-          return;
-        }
-        if (table === 'service_checklist_items' && method === 'DELETE') {
-          this.record.checklist = [];
-          await this.json(route, null, 204);
-          return;
-        }
-        if (table === 'service_checklist_items' && method === 'POST' && Array.isArray(body)) {
-          this.record.checklist = body;
-          await this.json(route, null, 204);
-          return;
-        }
-        if (table === 'audit_logs' && method === 'POST') {
-          await this.json(route, null, 204);
-          return;
-        }
-      }
-    }
-
-    this.unexpectedRequests.push(`${method} ${url.pathname}`);
-    await this.json(route, { message: 'Missing fictional response: this request was not sent to a real service.' }, 501);
-  }
-}
-
-function fictionalSession() {
-  const expiresAt = Math.floor(Date.now() / 1000) + 86_400;
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  // Syntactically valid for the SDK, intentionally unsigned and never accepted by a server.
-  const accessToken = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: USER_ID, aud: 'authenticated', role: 'authenticated', exp: expiresAt, iss: `${FICTIONAL_API}/auth/v1` })}.fictional-signature`;
-  return { access_token: accessToken, refresh_token: 'fictional-refresh-token', token_type: 'bearer', expires_in: 86_400, expires_at: expiresAt, user: fixtureUser };
-}
-
-const test = base.extend<{ backend: FictionalBackend }>({
-  backend: [async ({ context, baseURL }, use) => {
-    expect(baseURL, 'These tests may only run against the fixed local Vite server.').toBe(LOCAL_ORIGIN);
-    const backend = new FictionalBackend();
-    await context.route('**/*', route => backend.handle(route));
-    await context.routeWebSocket('**/*', async websocket => {
-      const url = new URL(websocket.url());
-      if (url.origin === 'ws://127.0.0.1:4173') {
-        websocket.connectToServer(); // Local Vite development connection only.
-      } else {
-        backend.unexpectedRequests.push(`WEBSOCKET ${url.origin}${url.pathname}`);
-        await websocket.close({ code: 1008, reason: 'External connections are blocked in fixture tests.' });
-      }
-    });
-    await context.addInitScript(({ origin, session }) => {
-      if (window.location.origin === origin) localStorage.setItem('sb-example-auth-token', JSON.stringify(session));
-    }, { origin: LOCAL_ORIGIN, session: fictionalSession() });
-    await use(backend);
-    expect(backend.unexpectedRequests, 'All external requests must be fictional and explicitly intercepted.').toEqual([]);
-  }, { auto: true }],
-});
-
-async function activate(locator: Locator, isMobile: boolean) {
-  if (isMobile) await locator.tap();
-  else await locator.click();
-}
-
-async function openMenu(page: Page, isMobile: boolean) {
-  if (isMobile) {
-    await activate(page.getByRole('button', { name: 'Abrir menú', exact: true }), true);
-    await expect(page.getByTestId('sicom-sidebar')).toBeInViewport();
-  } else {
-    await expect(page.getByRole('button', { name: 'Abrir menú', exact: true })).toBeHidden();
-  }
-}
-
-async function assertNoHorizontalOverflow(page: Page) {
-  const widths = await page.evaluate(() => {
-    const main = document.querySelector('main');
-    return {
-      viewport: window.innerWidth,
-      document: document.documentElement.scrollWidth,
-      main: main ? { client: main.clientWidth, scroll: main.scrollWidth, left: main.scrollLeft } : null,
-    };
-  });
-  expect(widths.document).toBeLessThanOrEqual(widths.viewport + 1);
-  expect(widths.main).not.toBeNull();
-  expect(widths.main!.scroll).toBeLessThanOrEqual(widths.main!.client + 1);
-  expect(widths.main!.left).toBe(0);
-}
-
-async function assertPhoneContext(page: Page, isMobile: boolean) {
-  const actual = await page.evaluate(() => ({ width: window.innerWidth, touchPoints: navigator.maxTouchPoints }));
-  if (isMobile) {
-    expect(actual.width).toBeLessThanOrEqual(430);
-    expect(actual.touchPoints).toBeGreaterThan(0);
-  } else {
-    expect(actual.width).toBe(1440);
-  }
-}
-
-async function expectTouchTarget(locator: Locator, page: Page) {
-  await locator.scrollIntoViewIfNeeded();
-  await expect(locator).toBeInViewport();
-  const box = await locator.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.height).toBeGreaterThanOrEqual(44);
-  expect(box!.width).toBeGreaterThanOrEqual(44);
-  expect(box!.x).toBeGreaterThanOrEqual(-1);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
-}
+import { test, expect, activate, openMenu, assertNoHorizontalOverflow, assertPhoneContext, expectTouchTarget, RECORD_ID, ELEVATOR_ID, VISIT_ID, DATE, BUILDING_NAME, ELEVATOR_CODE } from './fixtures/technician';
 
 test('menú, logo y vuelta al inicio funcionan con controles visibles', async ({ page, isMobile }) => {
   await page.goto('/tecnico');
@@ -443,7 +129,7 @@ test('un fallo al guardar mantiene el formulario y presenta el error a la vista'
   await expect(page).toHaveURL(new RegExp(`/tecnico/mantenimientos/${RECORD_ID}/editar$`));
   await expect(description).toHaveValue('Trabajo ficticio que debe conservarse si falla la conexión.');
   await expect(page.getByRole('button', { name: 'Guardar Borrador', exact: true })).toBeEnabled();
-  expect(backend.writes.filter(write => write.table === 'service_records')).toHaveLength(1);
+  expect(backend.writes.filter(write => write.table === 'rpc/save_service_record_draft')).toHaveLength(1);
   await assertNoHorizontalOverflow(page);
 });
 
@@ -457,10 +143,90 @@ test('enviar a revisión guarda antes los cambios y el checklist en el backend f
   expect(backend.record.description).toBe('Último cambio ficticio antes del envío.');
   expect(backend.record.checklist.find(item => item.item_name === 'Estado de puertas')?.status).toBe('needs_attention');
   expect(backend.record.status).toBe('submitted');
-  const save = backend.writes.findIndex(write => write.table === 'service_records' && write.method === 'PATCH' && !Array.isArray(write.body) && write.body?.description);
-  const checklist = backend.writes.findIndex(write => write.table === 'service_checklist_items' && write.method === 'POST');
+  const save = backend.writes.findIndex(write => write.table === 'rpc/save_service_record_draft');
   const submit = backend.writes.findIndex(write => write.table === 'service_records' && !Array.isArray(write.body) && write.body?.status === 'submitted');
   expect(save).toBeGreaterThanOrEqual(0);
-  expect(checklist).toBeGreaterThan(save);
-  expect(submit).toBeGreaterThan(checklist);
+  expect(submit).toBeGreaterThan(save);
+  expect(backend.writes.some(write => write.table === 'service_checklist_items')).toBe(false);
+});
+
+test('un mantenimiento nuevo conserva datos y una foto real tras recargas y envío', async ({ page, isMobile, backend }, testInfo) => {
+  // The backend persists between reloads within this test; all records and bytes are fictional.
+  backend.records = [];
+  await page.goto('/tecnico');
+  await activate(page.getByRole('link', { name: 'Buscar ascensor por edificio', exact: true }), isMobile);
+  await page.getByLabel('Nombre del edificio o código del ascensor').fill('Mirador');
+  await activate(page.getByRole('button', { name: 'Buscar', exact: true }), isMobile);
+  await activate(page.getByRole('button', { name: 'Cargar Mantenimiento', exact: true }), isMobile);
+  await page.getByLabel('Fecha del servicio').fill(DATE);
+  await page.getByPlaceholder('Describa los trabajos realizados...').fill('Mantenimiento nuevo ficticio, creado desde el teléfono.');
+  await activate(page.getByRole('button', { name: 'Observado: Estado de puertas', exact: true }), isMobile);
+  await activate(page.getByRole('button', { name: 'Ver observaciones de Estado de puertas', exact: true }), isMobile);
+  await page.getByRole('textbox', { name: 'Observaciones de Estado de puertas', exact: true }).fill('Nota ficticia que debe sobrevivir a una recarga.');
+  await activate(page.getByRole('button', { name: 'Guardar y agregar fotos', exact: true }), isMobile);
+  await expect(page).toHaveURL(/\/tecnico\/mantenimientos\/[0-9a-f-]+\/editar$/);
+  expect(backend.records).toHaveLength(1);
+  const savedId = backend.records[0].id;
+  expect(savedId).not.toBe(RECORD_ID);
+  expect(backend.records[0].status).toBe('draft');
+  expect(backend.records[0].checklist).toHaveLength(13);
+
+  await page.reload();
+  await expect(page.getByPlaceholder('Describa los trabajos realizados...')).toHaveValue('Mantenimiento nuevo ficticio, creado desde el teléfono.');
+  await expect(page.getByRole('button', { name: 'Observado: Estado de puertas', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Fotos (0/10)', exact: true })).toBeVisible();
+  expect(backend.records).toHaveLength(1);
+
+  const jpeg = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 120;
+    const drawing = canvas.getContext('2d');
+    if (!drawing) throw new Error('The browser must support a canvas for the fictional image.');
+    drawing.fillStyle = '#dbeafe';
+    drawing.fillRect(0, 0, canvas.width, canvas.height);
+    drawing.fillStyle = '#06172e';
+    drawing.font = '20px sans-serif';
+    drawing.fillText('FOTO QA', 30, 65);
+    return Array.from(atob(canvas.toDataURL('image/jpeg').split(',')[1]), character => character.charCodeAt(0));
+  });
+  const chooseFile = page.waitForEvent('filechooser');
+  await activate(page.getByRole('button', { name: 'Agregar', exact: true }), isMobile);
+  await (await chooseFile).setFiles({ name: 'foto-ficticia.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg) });
+  await expect(page.getByRole('heading', { name: 'Fotos (1/10)', exact: true })).toBeVisible();
+  expect(backend.records[0].photos).toHaveLength(1);
+  expect(backend.records[0].photos[0].storage_path).toContain(`service-records/${savedId}/`);
+  expect(backend.uploadedObjects.size).toBe(1);
+  expect([...backend.uploadedObjects.values()][0].bytes.length).toBeGreaterThan(100);
+
+  await page.reload();
+  const preview = page.getByRole('button', { name: 'Ver fotografía general', exact: true });
+  await expectTouchTarget(preview, page);
+  await activate(preview, isMobile);
+  const image = page.getByRole('img', { name: 'Vista previa', exact: true });
+  await expect(image).toBeVisible();
+  await expect(image).toHaveJSProperty('naturalWidth', 160);
+  await expect(image).toHaveJSProperty('naturalHeight', 120);
+  await testInfo.attach(`mantenimiento-foto-${testInfo.project.name}.png`, {
+    body: await page.screenshot({ animations: 'disabled' }),
+    contentType: 'image/png',
+  });
+  await activate(page.getByRole('button', { name: 'Cerrar vista previa', exact: true }), isMobile);
+  await page.getByPlaceholder('Describa los trabajos realizados...').fill('Mantenimiento ficticio terminado, con fotografía adjunta.');
+  page.once('dialog', dialog => dialog.accept());
+  await activate(page.getByRole('button', { name: 'Enviar a Revisión', exact: true }), isMobile);
+  await expect(page).toHaveURL(/\/tecnico$/);
+  expect(backend.records).toHaveLength(1);
+  expect(backend.records[0].status).toBe('submitted');
+  expect(backend.records[0].photos).toHaveLength(1);
+  expect(backend.records[0].checklist.find(item => item.item_name === 'Estado de puertas')?.notes).toBe('Nota ficticia que debe sobrevivir a una recarga.');
+
+  await page.reload();
+  await activate(page.getByRole('button', { name: 'Filtrar por En Revisión: 1', exact: true }), isMobile);
+  await activate(page.getByRole('link', { name: `Ver mantenimiento ${ELEVATOR_CODE}`, exact: true }), isMobile);
+  await expect(page).toHaveURL(new RegExp(`/tecnico/mantenimientos/${savedId}$`));
+  await expect(page.getByText('Mantenimiento ficticio terminado, con fotografía adjunta.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Editar', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Fotos (1/10)', exact: true })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
 });
