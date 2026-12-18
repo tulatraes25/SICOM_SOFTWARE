@@ -149,7 +149,8 @@ export type FictionalRouteHandler = (route: Route, url: URL, backend: FictionalB
 export class FictionalBackend {
   record = makeRecord();
   records = [this.record];
-  uploadedObjects = new Map<string, { bytes: Buffer; contentType: string }>();
+  uploadedObjects = new Map<string, { bytes: Buffer; contentType: string; captureSource?: 'network' | 'browser-formdata' }>();
+  observedUploadBodies = new Map<string, { bytes: Buffer; contentType: string }>();
   writes: CapturedWrite[] = [];
   unexpectedRequests: string[] = [];
   failNextSave = false;
@@ -245,11 +246,23 @@ export class FictionalBackend {
           if (typeof entry !== 'string') object = { bytes: Buffer.from(await entry.arrayBuffer()), contentType: entry.type };
         }
       } else if (requestBytes) object = { bytes: requestBytes, contentType };
+      const observedBody = this.observedUploadBodies.get(objectPath);
+      let captureSource: 'network' | 'browser-formdata' = 'network';
+      if (!object?.bytes.length && observedBody?.bytes.length) {
+        // WebKit's intercepted multipart request omits file bytes. Use bytes observed
+        // from the app's actual FormData before fetch, without replacing its request.
+        object = observedBody;
+        captureSource = 'browser-formdata';
+      }
       if (!object?.bytes.length) {
         await this.json(route, { message: 'The fixture expects actual image bytes.' }, 400);
         return;
       }
-      this.uploadedObjects.set(objectPath, object);
+      if (observedBody && !object.bytes.equals(observedBody.bytes)) {
+        await this.json(route, { message: 'The received fixture image differs from the submitted FormData.' }, 400);
+        return;
+      }
+      this.uploadedObjects.set(objectPath, { ...object, captureSource });
       await this.json(route, { Key: objectPath, Id: '70000000-0000-4000-8000-000000000001' });
       return;
     }
@@ -374,6 +387,18 @@ export const test = base.extend<{ backend: FictionalBackend }>({
   backend: [async ({ context, baseURL }, use) => {
     expect(baseURL, 'These tests may only run against the fixed local Vite server.').toBe(LOCAL_ORIGIN);
     const backend = new FictionalBackend();
+    await context.exposeBinding('__sicomObserveFixtureUpload', async (_source, data: { url: string; files: { type: string; bytes: number[] }[] }) => {
+      const url = new URL(data.url);
+      if (url.origin !== FICTIONAL_API || !url.pathname.startsWith('/storage/v1/object/service-photos/')) {
+        throw new Error('Only the fictional photo upload may be observed.');
+      }
+      const file = data.files[0];
+      if (data.files.length !== 1 || !file?.bytes.length) throw new Error('The actual browser FormData must contain one nonempty file.');
+      backend.observedUploadBodies.set(decodeURIComponent(url.pathname.slice('/storage/v1/object/'.length)), {
+        bytes: Buffer.from(file.bytes),
+        contentType: file.type,
+      });
+    });
     await context.route('**/*', route => backend.handle(route));
     await context.routeWebSocket('**/*', async websocket => {
       const url = new URL(websocket.url());
@@ -384,9 +409,26 @@ export const test = base.extend<{ backend: FictionalBackend }>({
         await websocket.close({ code: 1008, reason: 'External connections are blocked in fixture tests.' });
       }
     });
-    await context.addInitScript(({ origin, session }) => {
-      if (window.location.origin === origin) localStorage.setItem('sb-example-auth-token', JSON.stringify(session));
-    }, { origin: LOCAL_ORIGIN, session: fictionalSession() });
+    await context.addInitScript(({ origin, api, session }) => {
+      if (window.location.origin !== origin) return;
+      localStorage.setItem('sb-example-auth-token', JSON.stringify(session));
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
+        if (url.origin === api && url.pathname.startsWith('/storage/v1/object/service-photos/')
+          && init?.method?.toUpperCase() === 'POST' && init.body instanceof FormData) {
+          const files: { type: string; bytes: number[] }[] = [];
+          for (const entry of init.body.values()) {
+            if (typeof entry !== 'string') files.push({ type: entry.type, bytes: Array.from(new Uint8Array(await entry.arrayBuffer())) });
+          }
+          const observe = (window as unknown as {
+            __sicomObserveFixtureUpload: (data: { url: string; files: { type: string; bytes: number[] }[] }) => Promise<void>;
+          }).__sicomObserveFixtureUpload;
+          await observe({ url: url.href, files });
+        }
+        return originalFetch(input, init);
+      };
+    }, { origin: LOCAL_ORIGIN, api: FICTIONAL_API, session: fictionalSession() });
     await use(backend);
     expect(backend.unexpectedRequests, 'All external requests must be fictional and explicitly intercepted.').toEqual([]);
   }, { auto: true }],

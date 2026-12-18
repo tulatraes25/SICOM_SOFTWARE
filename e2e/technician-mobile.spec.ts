@@ -190,14 +190,19 @@ test('un mantenimiento nuevo conserva datos y una foto real tras recargas y env√
     drawing.fillText('FOTO QA', 30, 65);
     return Array.from(atob(canvas.toDataURL('image/jpeg').split(',')[1]), character => character.charCodeAt(0));
   });
+  const selectedJpeg = Buffer.from(jpeg);
+  expect(selectedJpeg.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+  expect(selectedJpeg.length).toBeGreaterThan(100);
   const chooseFile = page.waitForEvent('filechooser');
   await activate(page.getByRole('button', { name: 'Agregar', exact: true }), isMobile);
-  await (await chooseFile).setFiles({ name: 'foto-ficticia.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg) });
+  await (await chooseFile).setFiles({ name: 'foto-ficticia.jpg', mimeType: 'image/jpeg', buffer: selectedJpeg });
   await expect(page.getByRole('heading', { name: 'Fotos (1/10)', exact: true })).toBeVisible();
   expect(backend.records[0].photos).toHaveLength(1);
   expect(backend.records[0].photos[0].storage_path).toContain(`service-records/${savedId}/`);
   expect(backend.uploadedObjects.size).toBe(1);
-  expect([...backend.uploadedObjects.values()][0].bytes.length).toBeGreaterThan(100);
+  expect([...backend.uploadedObjects.values()][0].contentType).toBe('image/jpeg');
+  expect([...backend.uploadedObjects.values()][0].bytes).toEqual(selectedJpeg);
+  expect([...backend.observedUploadBodies.values()][0].bytes).toEqual(selectedJpeg);
 
   await page.reload();
   const preview = page.getByRole('button', { name: 'Ver fotograf√≠a general', exact: true });

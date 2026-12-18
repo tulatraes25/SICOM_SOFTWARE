@@ -9,6 +9,7 @@ const existingPolicies = [
   '015_fix_service_record_permissions.sql',
   '017_lock_service_children_after_submit.sql',
   '020_remove_supervisor_direct_update.sql',
+  '007_fix_technician_submit_rls.sql',
 ].map(name => readFileSync(resolve('supabase/migrations', name), 'utf8')).join('\n');
 
 const ids = {
@@ -181,6 +182,36 @@ describe('atomic maintenance draft migration', () => {
     const result = await save({ values: { ...values, description: 'Corrección de prueba' } });
     expect(result.rows[0].record).toMatchObject({ status: 'rejected', description: 'Corrección de prueba' });
     expect((await db.query('SELECT rejection_reason FROM service_records')).rows).toEqual([{ rejection_reason: 'Completar datos' }]);
+  });
+
+  it('permits resubmitting an own corrected rejected record through the existing combined RLS policies', async () => {
+    await actAs(ids.technician);
+    await save();
+    await db.exec('RESET ROLE');
+    await db.query("UPDATE service_records SET status = 'rejected' WHERE id = $1", [ids.record]);
+    await actAs(ids.technician);
+    await save({ values: { ...values, description: 'Corrección lista para revisión' } });
+    const result = await db.query("UPDATE service_records SET status = 'submitted' WHERE id = $1 RETURNING status, description", [ids.record]);
+    expect(result.rows).toEqual([{ status: 'submitted', description: 'Corrección lista para revisión' }]);
+    expect((await db.query('SELECT item_name, status, notes FROM service_checklist_items ORDER BY item_name')).rows).toEqual(checklist);
+  });
+
+  it('does not let another technician submit the rejected record', async () => {
+    await actAs(ids.technician);
+    await save();
+    await db.exec('RESET ROLE');
+    await db.query("UPDATE service_records SET status = 'rejected' WHERE id = $1", [ids.record]);
+    await actAs(ids.other);
+    expect((await db.query("UPDATE service_records SET status = 'submitted' WHERE id = $1 RETURNING id", [ids.record])).rows).toEqual([]);
+  });
+
+  it.each(['submitted', 'in_review', 'approved'])('does not reopen %s records through the combined submission policies', async (status) => {
+    await actAs(ids.technician);
+    await save();
+    await db.exec('RESET ROLE');
+    await db.query('UPDATE service_records SET status = $1 WHERE id = $2', [status, ids.record]);
+    await actAs(ids.technician);
+    expect((await db.query("UPDATE service_records SET status = 'draft' WHERE id = $1 RETURNING id", [ids.record])).rows).toEqual([]);
   });
 
   it('preserves existing admin access without changing the original technician', async () => {

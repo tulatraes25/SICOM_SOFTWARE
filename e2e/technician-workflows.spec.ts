@@ -248,8 +248,12 @@ test('una finalización fallida conserva el resumen y permite reintentar en el m
 test('un reclamo disponible se toma, se atiende y se resuelve conservando el texto si falla', async ({ page, isMobile, backend }) => {
   const workflow = installWorkflows(backend);
   await page.goto('/tecnico/reclamos');
+  const takeClaim = page.getByRole('button', { name: 'Tomar reclamo', exact: true });
+  // Navigation can finish while auth and claims are still loading. Measure the
+  // rendered list only once its actionable fixture record is actually visible.
+  await expect(takeClaim).toBeVisible();
   await assertNoHorizontalOverflow(page);
-  await activate(page.getByRole('button', { name: 'Tomar reclamo', exact: true }), isMobile);
+  await activate(takeClaim, isMobile);
   await expect(page.getByRole('button', { name: 'Comenzar atención', exact: true })).toBeVisible();
   await activate(page.getByRole('link', { name: `Ver reclamo: ${CLAIM_SUBJECT}`, exact: true }), isMobile);
   await expect(page).toHaveURL(new RegExp(`/tecnico/reclamos/${CLAIM_ID}$`));
