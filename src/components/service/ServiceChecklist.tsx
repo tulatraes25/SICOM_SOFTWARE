@@ -76,7 +76,7 @@ export default function ServiceChecklist({ items, onChange, readOnly = false }: 
           key={item.item_name}
           className="border border-gray-200 rounded-lg overflow-hidden"
         >
-          <div className="flex items-center justify-between p-3 bg-gray-50">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-gray-50">
             <div className="min-w-0">
               <span className="font-medium text-gray-700 text-sm">{item.item_name}</span>
               {[TRACTION_CABLES_ITEM, CONTROL_ITEM, HYDRAULIC_ITEM].includes(item.item_name) && !readOnly && (
@@ -85,24 +85,26 @@ export default function ServiceChecklist({ items, onChange, readOnly = false }: 
                 </p>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
               {!readOnly && (
-                <div className="flex gap-1">
+                <div className="flex shrink-0 gap-1" role="group" aria-label={`Estado de ${item.item_name}`}>
                   {STATUS_OPTIONS.map((option) => {
                     const Icon = option.icon;
                     return (
                       <button
                         key={option.value}
                         type="button"
+                        aria-label={`${option.label}: ${item.item_name}`}
+                        aria-pressed={item.status === option.value}
                         onClick={() => handleStatusChange(index, option.value as ChecklistItem['status'])}
-                        className={`p-1.5 rounded transition-colors ${
+                        className={`min-h-11 min-w-11 inline-flex items-center justify-center p-2 rounded transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
                           item.status === option.value
                             ? option.color
                             : 'text-gray-400 hover:bg-gray-100'
                         }`}
                         title={option.label}
                       >
-                        <Icon size={16} />
+                        <Icon size={20} aria-hidden="true" />
                       </button>
                     );
                   })}
@@ -116,10 +118,12 @@ export default function ServiceChecklist({ items, onChange, readOnly = false }: 
               )}
               <button
                 type="button"
+                aria-label={`${expandedItem === index ? 'Cerrar' : 'Ver'} observaciones de ${item.item_name}`}
+                aria-expanded={expandedItem === index}
                 onClick={() => setExpandedItem(expandedItem === index ? null : index)}
-                className="text-gray-400 hover:text-gray-600 text-xs"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center rounded p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-2 focus-visible:outline-primary"
               >
-                {item.notes ? '📝' : '➕'}
+                <span aria-hidden="true">{item.notes ? '📝' : '➕'}</span>
               </button>
             </div>
           </div>
@@ -127,6 +131,7 @@ export default function ServiceChecklist({ items, onChange, readOnly = false }: 
           {expandedItem === index && (
             <div className="p-3 border-t border-gray-100">
               <textarea
+                aria-label={`Observaciones de ${item.item_name}`}
                 value={item.notes}
                 onChange={(e) => handleNotesChange(index, e.target.value)}
                 placeholder="Observaciones opcionales..."

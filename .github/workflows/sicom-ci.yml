@@ -32,3 +32,31 @@ jobs:
         run: npm test
       - name: Production build and TypeScript
         run: npm run build
+
+  mobile:
+    name: Mobile Safari, Android and desktop navigation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install test browsers
+        run: npx playwright install --with-deps chromium webkit
+      - name: Test responsive technician workflows with fictional data
+        run: npm run test:mobile
+      - name: Preserve browser test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-browser-results
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

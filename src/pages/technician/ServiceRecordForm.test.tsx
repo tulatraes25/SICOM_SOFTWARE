@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ServiceRecordForm from './ServiceRecordForm';
 
@@ -188,6 +188,7 @@ beforeEach(() => {
   mocks.mockParams.elevatorId = 'e1';
   mocks.mockParams.id = undefined;
   mocks.mockGetElevatorById.mockResolvedValue(makeElevator());
+  mocks.mockUpdateServiceRecord.mockResolvedValue({});
   mocks.mockCreateChecklistItems.mockResolvedValue(undefined);
   mocks.mockDeleteChecklistByServiceRecord.mockResolvedValue(undefined);
   mocks.mockGetServiceRecordById.mockResolvedValue(null);
@@ -227,6 +228,37 @@ function renderEditForm(recordOverrides: Record<string, unknown> = {}) {
 // ─── CREATION MODE ────────────────────────────────────────────────
 
 describe('ServiceRecordForm — Modo creación: carga', () => {
+  it('espera los datos antes de permitir editar o guardar', async () => {
+    let finishLoading!: (elevator: ReturnType<typeof makeElevator>) => void;
+    mocks.mockGetElevatorById.mockImplementationOnce(() => new Promise(resolve => { finishLoading = resolve; }));
+    renderCreationForm();
+    expect(screen.getByRole('status')).toHaveTextContent('Cargando mantenimiento');
+    expect(screen.queryByRole('button', { name: /Guardar Borrador/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Fecha del servicio/i)).not.toBeInTheDocument();
+    await act(async () => finishLoading(makeElevator()));
+    expect(await screen.findByRole('button', { name: /Guardar Borrador/i })).toBeEnabled();
+  });
+
+  it('muestra un fallo de carga y permite reintentar sin guardar un formulario vacío', async () => {
+    mocks.mockGetElevatorById.mockRejectedValueOnce(new Error('Sin conexión al cargar'));
+    renderCreationForm();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión al cargar');
+    expect(screen.queryByRole('button', { name: /Guardar Borrador/i })).not.toBeInTheDocument();
+    expect(mocks.mockCreateServiceRecord).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('ASC-0001')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Guardar Borrador/i })).toBeEnabled();
+  });
+
+  it('informa si el ascensor no está disponible', async () => {
+    mocks.mockGetElevatorById.mockResolvedValueOnce(null);
+    renderCreationForm();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ascensor no encontrado');
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a buscar ascensores' }));
+    expect(mocks.mockNavigate).toHaveBeenCalledWith('/tecnico/ascensores');
+  });
+
   it('carga el ascensor indicado por la ruta', async () => {
     renderCreationForm();
     await waitFor(() => {
@@ -505,6 +537,79 @@ describe('ServiceRecordForm — Modo creación: errores', () => {
       expect(screen.getByText('Error al crear')).toBeInTheDocument();
     });
   });
+
+  it('conserva el trabajo y permanece en la pantalla si falla guardar', async () => {
+    mocks.mockCreateServiceRecord.mockRejectedValueOnce(new Error('No se pudo guardar'));
+    renderCreationForm();
+    await screen.findByText('ASC-0001');
+    const description = screen.getByPlaceholderText('Describa los trabajos realizados...');
+    fireEvent.change(description, { target: { value: 'Ajuste de puertas pendiente de guardar' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Borrador/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar');
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
+    expect(description).toHaveValue('Ajuste de puertas pendiente de guardar');
+    expect(mocks.mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Guardar Borrador/i })).toBeEnabled();
+  });
+
+  it('reintenta el mismo borrador si se guardó el registro pero falló el checklist', async () => {
+    mocks.mockCreateServiceRecord.mockResolvedValueOnce({ id: 'r-new' });
+    mocks.mockCreateChecklistItems.mockRejectedValueOnce(new Error('No se pudo guardar el checklist'));
+    renderCreationForm();
+    await screen.findByText('ASC-0001');
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Borrador/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar el checklist');
+    expect(mocks.mockNavigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Borrador/i }));
+    await waitFor(() => expect(mocks.mockNavigate).toHaveBeenCalledWith('/tecnico'));
+    expect(mocks.mockCreateServiceRecord).toHaveBeenCalledTimes(1);
+    expect(mocks.mockUpdateServiceRecord).toHaveBeenCalledWith('r-new', expect.anything());
+    expect(mocks.mockCreateChecklistItems).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('ServiceRecordForm — Guardado antes de enviar', () => {
+  it('persiste los últimos cambios y checklist antes de enviar, sin duplicar acciones', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let finishUpdate!: () => void;
+    mocks.mockUpdateServiceRecord.mockImplementationOnce(() => new Promise<void>(resolve => { finishUpdate = resolve; }));
+    renderEditForm({ id: 'r-edit', description: 'Texto guardado antes' });
+    await screen.findByText('ASC-0001');
+    fireEvent.change(screen.getByPlaceholderText('Describa los trabajos realizados...'), { target: { value: 'Últimos cambios desde el celular' } });
+    fireEvent.click(screen.getByTestId('toggle-Estado de puertas'));
+    const submit = screen.getByRole('button', { name: /Enviar a Revisión/i });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Borrador/i }));
+    expect(mocks.mockUpdateServiceRecord).toHaveBeenCalledTimes(1);
+    expect(mocks.mockUpdateServiceRecord).toHaveBeenCalledWith('r-edit', expect.objectContaining({ description: 'Últimos cambios desde el celular' }));
+    expect(mocks.mockSubmitServiceRecord).not.toHaveBeenCalled();
+    expect(screen.getByPlaceholderText('Describa los trabajos realizados...')).toBeDisabled();
+    await act(async () => finishUpdate());
+    await waitFor(() => expect(mocks.mockSubmitServiceRecord).toHaveBeenCalledWith('r-edit'));
+    expect(mocks.mockSubmitServiceRecord).toHaveBeenCalledTimes(1);
+    expect(mocks.mockCreateChecklistItems).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.objectContaining({ item_name: 'Estado de puertas', status: 'needs_attention' }),
+    ]));
+    expect(mocks.mockCreateChecklistItems.mock.invocationCallOrder[0]).toBeLessThan(mocks.mockSubmitServiceRecord.mock.invocationCallOrder[0]);
+    expect(mocks.mockNavigate).toHaveBeenCalledWith('/tecnico');
+  });
+
+  it.each(['datos', 'checklist'])('no envía ni abandona el formulario cuando falla guardar %s', async (step) => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    if (step === 'datos') mocks.mockUpdateServiceRecord.mockRejectedValueOnce(new Error('No se pudo guardar antes de enviar'));
+    else mocks.mockCreateChecklistItems.mockRejectedValueOnce(new Error('No se pudo guardar antes de enviar'));
+    renderEditForm({ description: 'Trabajo original' });
+    await screen.findByText('ASC-0001');
+    const description = screen.getByPlaceholderText('Describa los trabajos realizados...');
+    fireEvent.change(description, { target: { value: 'Trabajo actualizado' } });
+    fireEvent.click(screen.getByRole('button', { name: /Enviar a Revisión/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar antes de enviar');
+    expect(description).toHaveValue('Trabajo actualizado');
+    expect(mocks.mockSubmitServiceRecord).not.toHaveBeenCalled();
+    expect(mocks.mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Enviar a Revisión/i })).toBeEnabled();
+  });
 });
 
 describe('ServiceRecordForm — Modo creación: doble clic', () => {
@@ -527,9 +632,103 @@ describe('ServiceRecordForm — Modo creación: doble clic', () => {
   });
 });
 
+describe('ServiceRecordForm — Cambios de ruta durante el trabajo', () => {
+  it.each(['nuevo', 'edición'])('inicia vacío el nuevo ascensor al reutilizar un formulario en modo %s', async (mode) => {
+    const view = mode === 'edición' ? renderEditForm() : renderCreationForm();
+    await screen.findByText('ASC-0001');
+    fireEvent.change(screen.getByLabelText('Fecha del servicio'), { target: { value: '2020-01-02' } });
+    fireEvent.change(screen.getByLabelText('Tipo de servicio'), { target: { value: 'correctivo' } });
+    fireEvent.change(screen.getByPlaceholderText('Describa los trabajos realizados...'), { target: { value: 'Trabajo de otro ascensor' } });
+    fireEvent.change(screen.getByPlaceholderText('Observaciones adicionales...'), { target: { value: 'Observaciones anteriores' } });
+    fireEvent.change(screen.getByPlaceholderText('Resumen técnico del mantenimiento...'), { target: { value: 'Informe anterior' } });
+    fireEvent.click(screen.getByTestId('toggle-Estado de puertas'));
+
+    mocks.mockParams.id = undefined;
+    mocks.mockParams.elevatorId = 'e2';
+    mocks.mockGetElevatorById.mockResolvedValue(makeElevator({ id: 'e2', code: 'ASC-0002' }));
+    view.rerender(<MemoryRouter><ServiceRecordForm /></MemoryRouter>);
+    await screen.findByText('ASC-0002');
+
+    expect(screen.getByPlaceholderText('Describa los trabajos realizados...')).toHaveValue('');
+    expect(screen.getByPlaceholderText('Observaciones adicionales...')).toHaveValue('');
+    expect(screen.getByPlaceholderText('Resumen técnico del mantenimiento...')).toHaveValue('');
+    expect(screen.getByLabelText('Fecha del servicio')).not.toHaveValue('2020-01-02');
+    expect(screen.getByLabelText('Tipo de servicio')).toHaveValue('preventivo');
+    expect(screen.getByTestId('status-Estado de puertas')).toHaveTextContent('ok');
+    expect(screen.queryByTestId('photo-upload')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Enviar a Revisión/i })).not.toBeInTheDocument();
+  });
+
+  it('completa el guardado iniciado sin contaminar ni abandonar un nuevo formulario abierto después', async () => {
+    let finishCreate!: (value: { id: string }) => void;
+    mocks.mockCreateServiceRecord.mockImplementationOnce(() => new Promise(resolve => { finishCreate = resolve; }));
+    const view = renderCreationForm();
+    await screen.findByText('ASC-0001');
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Borrador/i }));
+
+    mocks.mockParams.elevatorId = 'e2';
+    mocks.mockGetElevatorById.mockResolvedValue(makeElevator({ id: 'e2', code: 'ASC-0002' }));
+    view.rerender(<MemoryRouter><ServiceRecordForm /></MemoryRouter>);
+    await screen.findByText('ASC-0002');
+    const description = screen.getByPlaceholderText('Describa los trabajos realizados...');
+    fireEvent.change(description, { target: { value: 'Trabajo del segundo ascensor' } });
+    await act(async () => finishCreate({ id: 'r-first' }));
+
+    expect(mocks.mockCreateChecklistItems).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.objectContaining({ service_record_id: 'r-first' }),
+    ]));
+    expect(mocks.mockNavigate).not.toHaveBeenCalled();
+    expect(description).toHaveValue('Trabajo del segundo ascensor');
+    expect(screen.queryByTestId('photo-upload')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Guardar Borrador/i })).toBeEnabled();
+
+    mocks.mockCreateServiceRecord.mockResolvedValueOnce({ id: 'r-second' });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar y agregar fotos/i }));
+    await screen.findByTestId('photo-upload');
+    expect(mocks.mockCreateServiceRecord).toHaveBeenLastCalledWith(expect.objectContaining({ elevator_id: 'e2', description: 'Trabajo del segundo ascensor' }));
+    expect(mocks.mockUpdateServiceRecord).not.toHaveBeenCalled();
+  });
+
+  it('ignora un error tardío del guardado anterior después de cambiar de ascensor', async () => {
+    let rejectCreate!: (reason: Error) => void;
+    mocks.mockCreateServiceRecord.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectCreate = reject; }));
+    const view = renderCreationForm();
+    await screen.findByText('ASC-0001');
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Borrador/i }));
+    mocks.mockParams.elevatorId = 'e2';
+    mocks.mockGetElevatorById.mockResolvedValue(makeElevator({ id: 'e2', code: 'ASC-0002' }));
+    view.rerender(<MemoryRouter><ServiceRecordForm /></MemoryRouter>);
+    await screen.findByText('ASC-0002');
+    await act(async () => rejectCreate(new Error('Fallo de la pantalla anterior')));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(mocks.mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Guardar Borrador/i })).toBeEnabled();
+  });
+
+  it('no cambia la navegación cuando un envío confirmado termina después de salir de la pantalla', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let finishSubmit!: () => void;
+    mocks.mockSubmitServiceRecord.mockImplementationOnce(() => new Promise<void>(resolve => { finishSubmit = resolve; }));
+    const view = renderEditForm({ id: 'r-edit' });
+    await screen.findByText('ASC-0001');
+    fireEvent.click(screen.getByRole('button', { name: /Enviar a Revisión/i }));
+    await waitFor(() => expect(mocks.mockSubmitServiceRecord).toHaveBeenCalledWith('r-edit'));
+    view.unmount();
+    await act(async () => finishSubmit());
+    expect(mocks.mockNavigate).not.toHaveBeenCalled();
+  });
+});
+
 // ─── EDIT MODE ────────────────────────────────────────────────────
 
 describe('ServiceRecordForm — Modo edición: carga', () => {
+  it('permite volver al detalle del mantenimiento sin depender del historial del navegador', async () => {
+    renderEditForm({ id: 'r-edit' });
+    await screen.findByText('ASC-0001');
+    fireEvent.click(screen.getByRole('button', { name: 'Volver al mantenimiento' }));
+    expect(mocks.mockNavigate).toHaveBeenCalledWith('/tecnico/mantenimientos/r-edit');
+  });
+
   it('carga el registro existente', async () => {
     renderEditForm({ id: 'r-edit' });
     await waitFor(() => {

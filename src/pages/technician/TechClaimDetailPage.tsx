@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
@@ -24,25 +24,36 @@ export default function TechClaimDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [showResolveModal, setShowResolveModal] = useState(false);
   const [resolution, setResolution] = useState('');
+  const actionRef = useRef(false);
 
-  useEffect(() => { if (id) loadData(); }, [id]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!id) return;
     try {
       const c = await getClaim(id);
       setClaim(c);
     } catch (err: any) { setError(err?.message || 'Error'); } finally { setLoading(false); }
-  };
+  }, [id]);
 
-  const handleAction = async (action: () => Promise<void>) => {
+  useEffect(() => { if (id) void loadData(); }, [id, loadData]);
+
+  const handleAction = async (action: () => Promise<void>): Promise<boolean> => {
+    if (actionRef.current) return false;
+    actionRef.current = true;
     setActionLoading(true); setError('');
-    try { await action(); await loadData(); } catch (err: any) { setError(err?.message || 'Error'); } finally { setActionLoading(false); }
+    try { await action(); await loadData(); return true; }
+    catch (err: unknown) { setError(err instanceof Error ? err.message : 'No se pudo guardar el cambio. Volvé a intentar.'); return false; }
+    finally { actionRef.current = false; setActionLoading(false); }
   };
 
   const handleTake = () => handleAction(() => takeOpenClaim(id!));
   const handleStartWork = () => { if (!confirm('¿Iniciar atención?')) return; handleAction(() => startWork(id!)); };
-  const handleResolve = () => handleAction(() => resolveClaim(id!, resolution)).then(() => { setShowResolveModal(false); setResolution(''); });
+  const handleResolve = async () => {
+    if (!id || !resolution.trim()) return;
+    if (await handleAction(() => resolveClaim(id, resolution))) {
+      setShowResolveModal(false);
+      setResolution('');
+    }
+  };
 
   if (loading) return <DashboardLayout role="technician" title="Reclamo"><div className="flex justify-center py-12"><div className="w-8 h-8 border-4 border-secondary border-t-transparent rounded-full animate-spin" /></div></DashboardLayout>;
   if (error && !claim) return <DashboardLayout role="technician" title="Reclamo"><div className="max-w-2xl mx-auto"><button onClick={() => navigate('/tecnico/reclamos')} className="flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-4"><ArrowLeft size={18} /> Volver</button><Card><CardContent><div className="text-center py-8"><AlertCircle size={48} className="mx-auto text-danger mb-4" /><p className="text-gray-600">{error}</p></div></CardContent></Card></div></DashboardLayout>;
@@ -57,7 +68,7 @@ export default function TechClaimDetailPage() {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <button onClick={() => navigate('/tecnico/reclamos')} className="flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-2"><ArrowLeft size={18} /> Volver</button>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-2xl font-bold text-gray-900">{caseNum ? `${caseMode === 'test' ? 'PRUEBA ' : ''}N.º ${caseNum}` : 'Reclamo disponible'}</h2>
               <Badge variant={STATUS_BADGE[claim.status] || 'default'}>{CLAIM_STATUS_LABELS[claim.status]}</Badge>
               <Badge variant={PRIORITY_BADGE[claim.priority]}>{CLAIM_PRIORITY_LABELS[claim.priority]}</Badge>
@@ -67,10 +78,10 @@ export default function TechClaimDetailPage() {
             {claim.assigned_to === user?.id && ['assigned','in_progress','visited','resolved'].includes(claim.status) && <a href={`#work-evidence-claim-${claim.id}`} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 font-semibold text-white">📷 Agregar fotos</a>}
             {claim.status === 'open' && !claim.assigned_to && <Button onClick={handleTake} disabled={actionLoading}>Tomar reclamo</Button>}
             {claim.status === 'assigned' && claim.assigned_to === user?.id && <Button onClick={handleStartWork} disabled={actionLoading}>Iniciar atención</Button>}
-            {['in_progress', 'visited'].includes(claim.status) && claim.assigned_to === user?.id && <Button onClick={() => setShowResolveModal(true)}>Resolver</Button>}
+            {['in_progress', 'visited'].includes(claim.status) && claim.assigned_to === user?.id && <Button disabled={actionLoading} onClick={() => { setError(''); setShowResolveModal(true); }}>Resolver</Button>}
           </div>
         </div>
-        {error && <div className="p-3 bg-danger/10 border border-danger/30 rounded text-danger text-sm flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
+        {error && !showResolveModal && <div role="alert" className="p-3 bg-danger/10 border border-danger/30 rounded text-danger text-sm flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 2xl:gap-6">
           <div className="lg:col-span-2 space-y-6">
             <Card><CardHeader><h3 className="font-semibold">Detalle del Reclamo</h3></CardHeader><CardContent className="space-y-3 text-sm">
@@ -97,10 +108,12 @@ export default function TechClaimDetailPage() {
         </div>
       </div>
 
-      {showResolveModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div className="bg-white rounded-xl max-w-md w-full p-6">
-        <h3 className="text-lg font-semibold mb-4">Resolver Reclamo</h3>
-        <textarea className="w-full border rounded px-3 py-2 text-sm resize-none" rows={3} value={resolution} onChange={(e) => setResolution(e.target.value)} placeholder="Resumen de resolución..." />
-        <div className="flex justify-end gap-2 mt-4"><Button variant="outline" onClick={() => setShowResolveModal(false)}>Cancelar</Button><Button onClick={handleResolve} disabled={!resolution.trim() || actionLoading}>Resolver</Button></div>
+      {showResolveModal && <div role="presentation" className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4"><div role="dialog" aria-modal="true" aria-labelledby="resolve-claim-title" className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl bg-white p-6">
+        <h3 id="resolve-claim-title" className="text-lg font-semibold mb-4">Resolver Reclamo</h3>
+        <label htmlFor="claim-resolution" className="mb-1 block text-sm font-medium text-gray-700">Resumen de resolución</label>
+        <textarea id="claim-resolution" className="w-full border rounded px-3 py-2 text-sm resize-none disabled:opacity-50" rows={3} value={resolution} onChange={(e) => setResolution(e.target.value)} disabled={actionLoading} aria-describedby={error ? 'resolve-claim-error' : undefined} placeholder="Resumen de resolución..." />
+        {error && <div id="resolve-claim-error" role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{error}</div>}
+        <div className="flex flex-wrap justify-end gap-2 mt-4"><Button variant="outline" className="min-h-11" disabled={actionLoading} onClick={() => setShowResolveModal(false)}>Cancelar</Button><Button className="min-h-11" onClick={() => void handleResolve()} disabled={!resolution.trim() || actionLoading} loading={actionLoading}>Resolver</Button></div>
       </div></div>}
     </DashboardLayout>
   );

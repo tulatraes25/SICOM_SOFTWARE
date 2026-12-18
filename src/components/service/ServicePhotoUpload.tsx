@@ -215,16 +215,16 @@ export default function ServicePhotoUpload({
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {photos.map((photo) => (
           <div key={photo.id} className="relative group">
-            <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden cursor-pointer" onClick={() => setSelectedPreview(photoUrls[photo.id] || null)}>
+            <button type="button" aria-label={`Ver fotografía ${photo.photo_type}`} className="block w-full aspect-square bg-gray-100 rounded-lg overflow-hidden cursor-pointer" disabled={!photoUrls[photo.id]} onClick={() => setSelectedPreview(photoUrls[photo.id] || null)}>
               {photoUrls[photo.id] ? (
                 <img src={photoUrls[photo.id]} alt={photo.photo_type} className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center"><ImageIcon size={24} className="text-gray-400" /></div>
               )}
-            </div>
+            </button>
             {canEdit && !readOnly && (
-              <button type="button" onClick={() => handleDelete(photo.id)} className="absolute top-1 right-1 p-1 bg-danger text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
-                <X size={12} />
+              <button type="button" aria-label={`Eliminar fotografía ${photo.photo_type}`} onClick={() => handleDelete(photo.id)} className="absolute top-1 right-1 min-h-11 min-w-11 inline-flex items-center justify-center bg-danger text-white rounded-full shadow-sm">
+                <X size={18} />
               </button>
             )}
             <p className="text-xs text-gray-500 mt-1 truncate">{photo.photo_type}</p>
@@ -245,7 +245,7 @@ export default function ServicePhotoUpload({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4" onClick={() => setSelectedPreview(null)}>
           <div className="relative max-w-4xl max-h-[90vh]">
             <img src={selectedPreview} alt="Vista previa" className="max-w-full max-h-[85vh] object-contain rounded-lg" />
-            <button onClick={() => setSelectedPreview(null)} className="absolute top-2 right-2 p-2 bg-white rounded-full shadow-lg"><X size={16} /></button>
+            <button type="button" aria-label="Cerrar vista previa" onClick={() => setSelectedPreview(null)} className="absolute top-2 right-2 min-h-11 min-w-11 inline-flex items-center justify-center bg-white rounded-full shadow-lg"><X size={18} /></button>
           </div>
         </div>
       )}

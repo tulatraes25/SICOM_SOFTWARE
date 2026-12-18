@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { getElevatorById } from '@/services/elevators.service';
 import { getLocalDateInputValue } from '@/lib/dateUtils';
+import { withRequestTimeout } from '@/lib/requestTimeout';
 import {
   getServiceRecordById,
   createServiceRecord,
@@ -24,7 +25,7 @@ import type { ServiceType } from '@/types/database';
 import { SERVICE_TYPE_LABELS } from '@/config/constants';
 import type { Elevator } from '@/types/database';
 import type { ServicePhoto } from '@/types/database';
-import { Building2, Save, Send, Camera } from 'lucide-react';
+import { Building2, Save, Send, Camera, ArrowLeft } from 'lucide-react';
 
 export default function ServiceRecordForm() {
   const navigate = useNavigate();
@@ -33,12 +34,17 @@ export default function ServiceRecordForm() {
   const isEditing = !!recordId;
   
   const [elevator, setElevator] = useState<Elevator | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [checklist, setChecklist] = useState(createDefaultChecklist());
   const [photos, setPhotos] = useState<ServicePhoto[]>([]);
   const [savedRecordId, setSavedRecordId] = useState<string | null>(null);
   const [recordStatus, setRecordStatus] = useState<string>('draft');
+  const loadVersion = useRef(0);
+  const saveInFlight = useRef<number | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   
   const [formData, setFormData] = useState<{
     service_date: string;
@@ -58,85 +64,110 @@ export default function ServiceRecordForm() {
     technical_report: '',
   });
 
-  useEffect(() => {
-    if (isEditing) {
-      loadRecord();
-    } else if (elevatorId) {
-      loadElevator();
+  const loadData = useCallback(async () => {
+    const version = ++loadVersion.current;
+    setLoading(true);
+    setLoadError('');
+    setError('');
+    setElevator(null);
+    saveInFlight.current = null;
+    setSaving(false);
+    try {
+      if (recordId) {
+        const record = await withRequestTimeout(
+          getServiceRecordById(recordId),
+          15000,
+          'La carga del mantenimiento tardó demasiado. Volvé a intentar.',
+        );
+        if (!record) throw new Error('Registro no encontrado');
+        const elevatorData = await withRequestTimeout(
+          getElevatorById(record.elevator_id),
+          15000,
+          'La carga del ascensor tardó demasiado. Volvé a intentar.',
+        );
+        if (!elevatorData) throw new Error('Ascensor no encontrado');
+        if (version !== loadVersion.current) return;
+        setElevator(elevatorData);
+        setFormData({
+          service_date: record.service_date,
+          service_type: record.service_type as ServiceType,
+          operational_status_at_service: record.operational_status_at_service || '',
+          conservation_status_at_service: record.conservation_status_at_service || '',
+          description: record.description || '',
+          observations: record.observations || '',
+          technical_report: record.technical_report || '',
+        });
+        setSavedRecordId(record.id);
+        setRecordStatus(record.status);
+
+        const checklistItems = (record as any).checklist || [];
+        if (checklistItems.length > 0) {
+          const savedItems = checklistItems.map((item: any) => ({
+            item_name: item.item_name,
+            status: item.status,
+            notes: item.notes || '',
+          }));
+          // Solo los borradores editables incorporan el control nuevo.
+          // Los registros enviados o aprobados mantienen el checklist original.
+          setChecklist(record.status === 'draft'
+            ? ensureLatestChecklistItems(savedItems)
+            : savedItems);
+        } else {
+          setChecklist(createDefaultChecklist());
+        }
+        setPhotos((record as any).photos || []);
+      } else if (elevatorId) {
+        const data = await withRequestTimeout(
+          getElevatorById(elevatorId),
+          15000,
+          'La carga del ascensor tardó demasiado. Volvé a intentar.',
+        );
+        if (!data) throw new Error('Ascensor no encontrado');
+        if (version !== loadVersion.current) return;
+        setElevator(data);
+        setSavedRecordId(null);
+        setRecordStatus('draft');
+        setPhotos([]);
+        setChecklist(createDefaultChecklist());
+        setFormData({
+          service_date: getLocalDateInputValue(),
+          service_type: 'preventivo',
+          operational_status_at_service: data.operational_status,
+          conservation_status_at_service: data.conservation_status,
+          description: '',
+          observations: '',
+          technical_report: '',
+        });
+      } else {
+        throw new Error('No se indicó el ascensor o mantenimiento');
+      }
+    } catch (err: any) {
+      if (version === loadVersion.current) {
+        setLoadError(err?.message || 'No se pudo cargar el mantenimiento. Volvé a intentar.');
+      }
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
     }
   }, [elevatorId, recordId]);
 
-  const loadRecord = async () => {
-    if (!recordId) return;
-    try {
-      const record = await getServiceRecordById(recordId);
-      if (!record) {
-        setError('Registro no encontrado');
-        
-        return;
-      }
-      
-      const elevatorData = await getElevatorById(record.elevator_id);
-      setElevator(elevatorData);
-      
-      setFormData({
-        service_date: record.service_date,
-        service_type: record.service_type as ServiceType,
-        operational_status_at_service: record.operational_status_at_service || '',
-        conservation_status_at_service: record.conservation_status_at_service || '',
-        description: record.description || '',
-        observations: record.observations || '',
-        technical_report: record.technical_report || '',
-      });
-      
-      setSavedRecordId(record.id);
-      setRecordStatus(record.status);
-      
-      const checklistItems = (record as any).checklist || [];
-      if (checklistItems.length > 0) {
-        const savedItems = checklistItems.map((item: any) => ({
-          item_name: item.item_name,
-          status: item.status,
-          notes: item.notes || '',
-        }));
-        // Solo los borradores editables incorporan el control nuevo.
-        // Los registros enviados o aprobados mantienen el checklist original.
-        setChecklist(record.status === 'draft'
-          ? ensureLatestChecklistItems(savedItems)
-          : savedItems);
-      }
-      
-      const photoItems = (record as any).photos || [];
-      setPhotos(photoItems);
-    } catch (err: any) {
-      setError(err?.message || 'Error al cargar el registro');
-    } finally {
-      
-    }
-  };
+  useEffect(() => {
+    void loadData();
+    return () => { loadVersion.current += 1; };
+  }, [loadData]);
 
-  const loadElevator = async () => {
-    if (!elevatorId) return;
-    try {
-      const data = await getElevatorById(elevatorId);
-      setElevator(data);
-      if (data) {
-        setFormData(prev => ({
-          ...prev,
-          operational_status_at_service: data.operational_status,
-          conservation_status_at_service: data.conservation_status,
-        }));
-      }
-    } catch (err) {
-      console.error('Error:', err);
-    } finally {
-      
-    }
-  };
+  useEffect(() => {
+    // En un formulario largo, el error debe quedar visible también desde el celular.
+    if (error) errorRef.current?.focus();
+  }, [error]);
 
-  const saveDraft = async (): Promise<string | null> => {
-    if (!elevator || !user) return null;
-    setError('');
+  const saveDraft = async (version: number): Promise<string | null> => {
+    if (!elevator || !user) {
+      if (version === loadVersion.current) {
+        setError('No se pudo preparar el guardado. Volvé a cargar el mantenimiento.');
+      }
+      return null;
+    }
+    if (version === loadVersion.current) setError('');
     
     try {
       let currentRecordId = savedRecordId;
@@ -150,8 +181,10 @@ export default function ServiceRecordForm() {
           ...formData,
         });
         currentRecordId = record.id;
-        setSavedRecordId(record.id);
-        setRecordStatus('draft');
+        if (version === loadVersion.current) {
+          setSavedRecordId(record.id);
+          setRecordStatus('draft');
+        }
       }
 
       await deleteChecklistByServiceRecord(currentRecordId);
@@ -171,58 +204,90 @@ export default function ServiceRecordForm() {
 
       return currentRecordId;
     } catch (err: any) {
-      setError(err?.message || 'Error al guardar');
+      if (version === loadVersion.current) setError(err?.message || 'Error al guardar');
       return null;
     }
   };
 
   const handleSaveDraft = async () => {
+    if (saveInFlight.current !== null || loading || loadError) return;
+    const version = loadVersion.current;
+    saveInFlight.current = version;
     setSaving(true);
     try {
-      await saveDraft();
-      navigate('/tecnico');
+      const id = await saveDraft(version);
+      if (id && version === loadVersion.current) navigate('/tecnico');
     } finally {
-      setSaving(false);
+      if (saveInFlight.current === version) saveInFlight.current = null;
+      if (version === loadVersion.current) setSaving(false);
     }
   };
 
   const handleSaveForPhotos = async () => {
+    if (saveInFlight.current !== null || loading || loadError) return;
+    const version = loadVersion.current;
+    saveInFlight.current = version;
     setSaving(true);
     try {
-      await saveDraft();
+      await saveDraft(version);
     } finally {
-      setSaving(false);
+      if (saveInFlight.current === version) saveInFlight.current = null;
+      if (version === loadVersion.current) setSaving(false);
     }
   };
 
   const handleSubmitForReview = async () => {
+    if (saveInFlight.current !== null || loading || loadError) return;
     if (!savedRecordId) {
       setError('Primero debe guardar el registro');
       return;
     }
     if (!confirm('¿Enviar este registro a revisión del supervisor?')) return;
 
+    const version = loadVersion.current;
+    saveInFlight.current = version;
     setSaving(true);
     setError('');
 
     try {
-      await submitServiceRecord(savedRecordId);
+      const id = await saveDraft(version);
+      if (!id) return;
+      await submitServiceRecord(id);
       await createAuditLog({
         action: 'submit',
         entity_type: 'service_record',
-        entity_id: savedRecordId,
+        entity_id: id,
       });
-      navigate('/tecnico');
+      if (version === loadVersion.current) navigate('/tecnico');
     } catch (err: any) {
-      setError(err?.message || 'Error al enviar a revisión');
+      if (version === loadVersion.current) setError(err?.message || 'Error al enviar a revisión');
     } finally {
-      setSaving(false);
+      if (saveInFlight.current === version) saveInFlight.current = null;
+      if (version === loadVersion.current) setSaving(false);
     }
   };
 
   return (
     <DashboardLayout role="technician" title={isEditing ? 'Editar Mantenimiento' : 'Cargar Mantenimiento'}>
       <div className="space-y-4 2xl:space-y-6 max-w-3xl mx-auto">
+        <Button
+          variant="ghost"
+          className="hidden lg:inline-flex"
+          disabled={saving}
+          onClick={() => navigate(recordId ? `/tecnico/mantenimientos/${recordId}` : '/tecnico/ascensores')}
+        >
+          <ArrowLeft size={18} className="mr-2" />
+          {isEditing ? 'Volver al mantenimiento' : 'Volver a buscar ascensores'}
+        </Button>
+        {loading ? (
+          <p role="status" className="py-8 text-center text-gray-600">Cargando mantenimiento...</p>
+        ) : loadError ? (
+          <div role="alert" className="space-y-3 rounded-lg border border-danger/30 bg-danger/10 p-4 text-danger">
+            <p>{loadError}</p>
+            <Button variant="outline" onClick={() => void loadData()}>Reintentar</Button>
+          </div>
+        ) : (
+        <>
         {/* Elevator info */}
         {elevator && (
           <Card>
@@ -241,11 +306,13 @@ export default function ServiceRecordForm() {
         )}
 
         {error && (
-          <div className="p-3 bg-danger/10 border border-danger/30 rounded-lg text-danger text-sm">
+          <div ref={errorRef} role="alert" tabIndex={-1} className="p-3 bg-danger/10 border border-danger/30 rounded-lg text-danger text-sm">
             {error}
           </div>
         )}
 
+        <fieldset disabled={saving} className="min-w-0 space-y-4 2xl:space-y-6">
+        <legend className="sr-only">Datos del mantenimiento</legend>
         {/* Form */}
         <Card>
           <CardContent>
@@ -392,6 +459,9 @@ export default function ServiceRecordForm() {
             </Button>
           )}
         </div>
+        </fieldset>
+        </>
+        )}
       </div>
     </DashboardLayout>
   );

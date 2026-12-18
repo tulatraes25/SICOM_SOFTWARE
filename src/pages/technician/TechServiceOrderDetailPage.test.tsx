@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, cleanup, act } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, cleanup, act, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import TechServiceOrderDetailPage from './TechServiceOrderDetailPage';
 
@@ -155,6 +155,34 @@ describe('TechServiceOrderDetailPage — Acciones por estado', () => {
 });
 
 describe('TechServiceOrderDetailPage — Validación completar', () => {
+  it('conserva el resumen y muestra el error dentro del diálogo al fallar', async () => {
+    mockCompleteOrder.mockRejectedValueOnce(new Error('No se pudo guardar la finalización'));
+    await renderWithOrder({ status: 'in_progress' });
+    fireEvent.click(screen.getByRole('button', { name: 'Completar' }));
+    const dialog = screen.getByRole('dialog', { name: 'Completar orden de servicio' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Resumen del trabajo realizado' }), { target: { value: 'Se verificaron las conexiones del equipo.' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar finalización' }));
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('No se pudo guardar la finalización'));
+    expect(within(dialog).getByRole('textbox')).toHaveValue('Se verificaron las conexiones del equipo.');
+    expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toBeEnabled();
+  });
+
+  it('mantiene los controles bloqueados mientras confirma y no duplica el envío', async () => {
+    let complete!: () => void;
+    mockCompleteOrder.mockReturnValue(new Promise<void>(resolve => { complete = resolve; }));
+    await renderWithOrder({ status: 'in_progress' });
+    fireEvent.click(screen.getByRole('button', { name: 'Completar' }));
+    const dialog = screen.getByRole('dialog', { name: 'Completar orden de servicio' });
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Finalización de prueba.' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar finalización' }));
+    expect(within(dialog).getByRole('textbox')).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar finalización' }));
+    expect(mockCompleteOrder).toHaveBeenCalledTimes(1);
+    await act(async () => complete());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('completar exige mínimo 5 caracteres', async () => {
     await renderWithOrder({ status: 'in_progress' }, [{ technician: { id: 'tech-1', full_name: 'Técnico 1' }, is_lead: true }]);
     const btn = screen.getByRole('button', { name: /completar/i });

@@ -249,11 +249,9 @@ describe('ServicePhotoUpload — Vista previa', () => {
   it('abre vista previa', async () => {
     const photos = [makePhoto({ id: 'p1' })];
     setupFromChain({ data: { storage_path: null }, error: null });
-    const { container } = render(<ServicePhotoUpload serviceRecordId="sr-1" photos={photos} onPhotosChange={vi.fn()} />);
-    await waitFor(() => {
-      expect(container.querySelector('.aspect-square img')).toBeInTheDocument();
-    });
-    fireEvent.click(container.querySelector('.aspect-square')!);
+    render(<ServicePhotoUpload serviceRecordId="sr-1" photos={photos} onPhotosChange={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ver fotografía general' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Ver fotografía general' }));
     expect(screen.getByAltText('Vista previa')).toBeInTheDocument();
   });
 
@@ -266,7 +264,7 @@ describe('ServicePhotoUpload — Vista previa', () => {
     });
     fireEvent.click(container.querySelector('.aspect-square')!);
     expect(screen.getByAltText('Vista previa')).toBeInTheDocument();
-    fireEvent.click(screen.getByAltText('Vista previa').closest('.fixed')!);
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar vista previa' }));
     expect(screen.queryByAltText('Vista previa')).not.toBeInTheDocument();
   });
 });
@@ -276,11 +274,8 @@ describe('ServicePhotoUpload — Eliminación', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     const photos = [makePhoto({ id: 'p1' })];
     setupFromChain({ data: { storage_path: 'path/photo.jpg' }, error: null });
-    const { container } = render(<ServicePhotoUpload serviceRecordId="sr-1" photos={photos} onPhotosChange={vi.fn()} />);
-    await waitFor(() => {
-      expect(container.querySelector('.group button')).toBeInTheDocument();
-    });
-    fireEvent.click(container.querySelector('.group button')!);
+    render(<ServicePhotoUpload serviceRecordId="sr-1" photos={photos} onPhotosChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar fotografía general' }));
     expect(window.confirm).toHaveBeenCalled();
   });
 
@@ -290,11 +285,8 @@ describe('ServicePhotoUpload — Eliminación', () => {
     const { mockRemove } = setupStorageFromChain();
     const onPhotosChange = vi.fn();
     const photos = [makePhoto({ id: 'p1' })];
-    const { container } = render(<ServicePhotoUpload serviceRecordId="sr-1" photos={photos} onPhotosChange={onPhotosChange} />);
-    await waitFor(() => {
-      expect(container.querySelector('.group button')).toBeInTheDocument();
-    });
-    fireEvent.click(container.querySelector('.group button')!);
+    render(<ServicePhotoUpload serviceRecordId="sr-1" photos={photos} onPhotosChange={onPhotosChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar fotografía general' }));
     await waitFor(() => {
       expect(mockRemove).toHaveBeenCalledWith(['path/photo.jpg']);
       expect(mockEqForDelete).toHaveBeenCalledWith('id', 'p1');
@@ -309,6 +301,7 @@ describe('ServicePhotoUpload — readOnly', () => {
     setupFromChain({ data: { storage_path: null }, error: null });
     render(<ServicePhotoUpload serviceRecordId="sr-1" photos={photos} onPhotosChange={vi.fn()} readOnly />);
     expect(screen.queryByText('Agregar')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Eliminar fotografía/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ver fotografía general' })).toBeInTheDocument();
   });
 });

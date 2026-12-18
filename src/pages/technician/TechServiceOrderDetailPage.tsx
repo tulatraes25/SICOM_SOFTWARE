@@ -160,7 +160,7 @@ export default function TechServiceOrderDetailPage() {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <button onClick={() => navigate('/tecnico/ordenes')} className="flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-2"><ArrowLeft size={18} /> Volver a Mis Órdenes</button>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-2xl font-bold text-gray-900">{numLabel}</h2>
               <Badge variant={STATUS_BADGE[order.status] || 'default'}>{SERVICE_ORDER_STATUS_LABELS[order.status]}</Badge>
             </div>
@@ -170,7 +170,7 @@ export default function TechServiceOrderDetailPage() {
             {canJoin && <Button onClick={() => handleAction(() => joinOpenServiceOrder(id!))} disabled={actionLoading}>Participar en esta orden</Button>}
             {canStart && <Button onClick={() => handleAction(() => startOrder(id!))} disabled={actionLoading}><Play size={16} className="mr-2" /> {isChangesRequested ? 'Retomar' : 'Comenzar'} trabajo</Button>}
             {canProgress && <Button onClick={() => void openProgressEditor()} disabled={draftLoading}>Registrar Avance</Button>}
-            {canComplete && <Button onClick={() => { setCompletionSummary(order.completion_summary || progress[progress.length - 1]?.note || ''); setShowCompleteModal(true); }}><CheckCircle size={16} className="mr-2" /> Completar</Button>}
+            {canComplete && <Button onClick={() => { setError(''); setCompletionSummary(order.completion_summary || progress[progress.length - 1]?.note || ''); setShowCompleteModal(true); }}><CheckCircle size={16} className="mr-2" /> Completar</Button>}
             {isCompleted && <Button onClick={() => navigate('/tecnico/ordenes')}>Volver a Mis Órdenes</Button>}
           </div>
         </div>
@@ -287,25 +287,29 @@ export default function TechServiceOrderDetailPage() {
         <label htmlFor="editProgressNote" className="block text-sm font-medium mb-2">Descripción corregida</label>
         <textarea id="editProgressNote" aria-label="Descripción corregida" value={editNote} onChange={e => setEditNote(e.target.value)} maxLength={2000} rows={5} className="w-full border rounded px-3 py-2 text-sm resize-y" />
         <p className="text-xs text-gray-500 mt-1">{editNote.length}/2000 caracteres</p>
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => setEditingProgress(null)} disabled={actionLoading}>Cancelar</Button>
           <Button onClick={() => void submitEditedProgress()} disabled={!editNote.trim() || actionLoading}>Guardar corrección</Button>
         </div>
       </div></div>}
 
-      {showCompleteModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div className="bg-white rounded-xl max-w-md w-full p-6">
+      {showCompleteModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div role="dialog" aria-modal="true" aria-label="Completar orden de servicio" className="bg-white rounded-xl max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-6">
         <h3 className="text-lg font-semibold mb-2">Completar orden de servicio</h3>
         <p className="text-sm text-gray-500 mb-4">Describí las tareas realizadas y el resultado obtenido.</p>
+        {error && <p role="alert" className="mb-3 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
         <textarea
+          aria-label="Resumen del trabajo realizado"
           className="w-full border rounded px-3 py-2 text-sm resize-none"
           rows={4}
+          maxLength={2000}
+          disabled={actionLoading}
           value={completionSummary}
           onChange={(e) => setCompletionSummary(e.target.value)}
           placeholder="Resumen del trabajo realizado..."
         />
         <p className="text-xs text-gray-400 mt-1">{completionSummary.length}/2000</p>
-        <div className="flex justify-end gap-2 mt-4">
-          <Button variant="outline" onClick={() => { setShowCompleteModal(false); setCompletionSummary(''); }}>Cancelar</Button>
+        <div className="flex flex-wrap justify-end gap-2 mt-4">
+          <Button variant="outline" disabled={actionLoading} onClick={() => { setShowCompleteModal(false); setCompletionSummary(''); }}>Cancelar</Button>
           <Button
             onClick={() => void (async () => { if (await handleAction(() => completeOrder(id!, completionSummary))) { setShowCompleteModal(false); setCompletionSummary(''); } })()}
             disabled={completionSummary.trim().length < 5 || actionLoading}
