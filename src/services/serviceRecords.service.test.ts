@@ -1,15 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { mockFrom } = vi.hoisted(() => {
+const { mockFrom, mockRpc } = vi.hoisted(() => {
   const mockFrom = vi.fn();
-  return { mockFrom };
+  const mockRpc = vi.fn();
+  return { mockFrom, mockRpc };
 });
 
 vi.mock('@/config/supabase', () => ({
   supabase: {
     auth: { getUser: vi.fn() },
     from: (...args: unknown[]) => mockFrom(...args),
-    rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
+    rpc: (...args: unknown[]) => mockRpc(...args),
     storage: {
       from: vi.fn(() => ({
         upload: vi.fn().mockResolvedValue({ error: null }),
@@ -26,6 +27,7 @@ import {
   getServiceRecordById,
   createServiceRecord,
   updateServiceRecord,
+  saveServiceRecordDraft,
   submitServiceRecord,
   deleteDraftServiceRecord,
   createChecklistItems,
@@ -51,6 +53,7 @@ function createChain() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockRpc.mockResolvedValue({ data: null, error: null });
 });
 
 describe('serviceRecords.service — listMyServiceRecords', () => {
@@ -150,6 +153,44 @@ describe('serviceRecords.service — submitServiceRecord', () => {
 
     await submitServiceRecord('sr-1');
     expect(chain.eq).toHaveBeenCalledWith('id', 'sr-1');
+  });
+});
+
+describe('serviceRecords.service — saveServiceRecordDraft', () => {
+  const values = {
+    service_date: '2026-12-18', service_type: 'preventivo' as const,
+    operational_status_at_service: 'operativo', conservation_status_at_service: 'conforme',
+    description: 'Revisión de prueba', observations: 'Observación', technical_report: 'Informe',
+  };
+  const checklist = [{ item_name: 'Estado de puertas', status: 'ok' as const, notes: 'Control de prueba' }];
+
+  it('guarda todos los datos en un único RPC sin llamadas parciales de tablas', async () => {
+    const saved = { id: 'record-demo', status: 'draft', ...values };
+    mockRpc.mockResolvedValue({ data: saved, error: null });
+    expect(await saveServiceRecordDraft('record-demo', 'elevator-demo', values, checklist)).toEqual(saved);
+    expect(mockRpc).toHaveBeenCalledExactlyOnceWith('save_service_record_draft', {
+      p_record_id: 'record-demo', p_elevator_id: 'elevator-demo', p_values: values, p_checklist: checklist,
+    });
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it('sólo envía los campos permitidos aunque el objeto recibido contenga datos privilegiados', async () => {
+    mockRpc.mockResolvedValue({ data: { id: 'record-demo' }, error: null });
+    await saveServiceRecordDraft('record-demo', 'elevator-demo', { ...values, status: 'approved', technician_id: 'another-user' } as typeof values,
+      [{ ...checklist[0], service_record_id: 'other-record', id: 'control-id' } as typeof checklist[0]]);
+    expect(mockRpc.mock.calls[0][1].p_values).toEqual(values);
+    expect(mockRpc.mock.calls[0][1].p_checklist).toEqual(checklist);
+  });
+
+  it('propaga los errores del RPC para que el formulario conserve el trabajo y no envíe', async () => {
+    const error = { code: '42501', message: 'No tenés permisos para este mantenimiento' };
+    mockRpc.mockResolvedValue({ data: null, error });
+    await expect(saveServiceRecordDraft('record-demo', 'elevator-demo', values, checklist)).rejects.toEqual(error);
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it('no confirma un guardado si la respuesta no identifica el registro', async () => {
+    await expect(saveServiceRecordDraft('record-demo', 'elevator-demo', values, checklist)).rejects.toThrow('No se pudo confirmar el guardado');
   });
 });
 

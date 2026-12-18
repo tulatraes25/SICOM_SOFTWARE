@@ -82,6 +82,38 @@ export async function updateServiceRecord(id: string, updates: Partial<ServiceRe
   return data;
 }
 
+export type ServiceRecordDraftValues = Pick<ServiceRecord,
+  'service_date' | 'service_type' | 'operational_status_at_service' |
+  'conservation_status_at_service' | 'description' | 'observations' | 'technical_report'>;
+
+export type ServiceRecordDraftChecklistItem = Pick<ServiceChecklistItem, 'item_name' | 'status' | 'notes'>;
+
+/** One database transaction prevents a failed checklist request from erasing saved controls. */
+export async function saveServiceRecordDraft(
+  recordId: string,
+  elevatorId: string,
+  values: ServiceRecordDraftValues,
+  checklist: ServiceRecordDraftChecklistItem[],
+): Promise<ServiceRecord> {
+  const { data, error } = await supabase.rpc('save_service_record_draft', {
+    p_record_id: recordId,
+    p_elevator_id: elevatorId,
+    p_values: {
+      service_date: values.service_date,
+      service_type: values.service_type,
+      operational_status_at_service: values.operational_status_at_service,
+      conservation_status_at_service: values.conservation_status_at_service,
+      description: values.description,
+      observations: values.observations,
+      technical_report: values.technical_report,
+    },
+    p_checklist: checklist.map(({ item_name, status, notes }) => ({ item_name, status, notes })),
+  });
+  if (error) throw error;
+  if (!data?.id) throw new Error('No se pudo confirmar el guardado del mantenimiento. Volvé a intentar.');
+  return data as ServiceRecord;
+}
+
 export async function submitServiceRecord(id: string): Promise<ServiceRecord> {
   const { data, error } = await supabase
     .from('service_records')

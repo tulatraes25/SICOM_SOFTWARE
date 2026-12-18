@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import Button from '@/components/ui/Button';
@@ -6,8 +6,8 @@ import Badge from '@/components/ui/Badge';
 import { listClaims, startWork, takeOpenClaim } from '@/services/claims.service';
 import { CLAIM_PRIORITY_LABELS } from '@/types/database';
 import type { Claim } from '@/types/database';
-import { Eye, Play, Clock, CheckCircle } from 'lucide-react';
-import { supabase } from '@/config/supabase';
+import { AlertCircle, Eye, Play, Clock, CheckCircle, RefreshCw } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
 
 const PRIORITY_STYLE: Record<string, { bg: string; border: string; text: string; badge: 'danger' | 'warning' | 'info' | 'default' }> = {
   urgent: { bg: 'bg-red-50', border: 'border-red-300', text: 'text-red-700', badge: 'danger' },
@@ -38,24 +38,38 @@ function isDelayed(claim: Claim): string | null {
 }
 
 export default function TechClaimsPage() {
+  const { user } = useAuth();
+  const userId = user?.id;
   const [claims, setClaims] = useState<Claim[]>([]);
   const [loading, setLoading] = useState(true);
-  const [userId, setUserId] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const actionErrorRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { supabase.auth.getUser().then(({ data }) => { if (data.user) setUserId(data.user.id); }); }, []);
-  useEffect(() => { if (userId) loadClaims(); }, [userId]);
-
-  const loadClaims = async () => {
+  const loadClaims = useCallback(async () => {
+    if (!userId) {
+      setClaims([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setLoadError('');
     try { const result = await listClaims({ limit: 500 }); setClaims(result.data); }
-    catch (err) { console.error(err); } finally { setLoading(false); }
-  };
+    catch (err) { setLoadError(err instanceof Error ? err.message : 'No se pudieron cargar los reclamos. Volvé a intentar.'); }
+    finally { setLoading(false); }
+  }, [userId]);
+
+  useEffect(() => { void loadClaims(); }, [loadClaims]);
+  useEffect(() => { if (actionError) actionErrorRef.current?.focus(); }, [actionError]);
 
   const handleStartWork = async (claimId: string) => {
+    if (actionLoading) return;
     setActionLoading(claimId);
+    setActionError('');
     try { await startWork(claimId); await loadClaims(); }
-    catch (err: any) { alert(err?.message || 'Error'); } finally { setActionLoading(null); }
+    catch (err) { setActionError(err instanceof Error ? err.message : 'No se pudo comenzar la atención. Volvé a intentar.'); }
+    finally { setActionLoading(null); }
   };
 
   const available = claims.filter(c => c.status === 'open' && !c.assigned_to);
@@ -67,9 +81,11 @@ export default function TechClaimsPage() {
   const pending = available.length + assigned.length + inProgress.length + visited.length;
 
   const handleTake = async (claimId: string) => {
+    if (actionLoading) return;
     setActionLoading(claimId);
+    setActionError('');
     try { await takeOpenClaim(claimId); await loadClaims(); }
-    catch (err: unknown) { alert(err instanceof Error ? err.message : 'No se pudo tomar el reclamo. Actualizá el listado.'); }
+    catch (err: unknown) { setActionError(err instanceof Error ? err.message : 'No se pudo tomar el reclamo. Actualizá el listado.'); }
     finally { setActionLoading(null); }
   };
 
@@ -81,45 +97,45 @@ export default function TechClaimsPage() {
     const numLabel = caseNum ? (caseMode === 'test' ? `PRUEBA N.º ${caseNum}` : `N.º ${caseNum}`) : 'Reclamo disponible';
 
     return (
-      <div key={claim.id} className={`rounded-lg border-2 ${p.border} ${p.bg} p-4`}>
-        <div className="flex items-start justify-between mb-2">
-          <div>
+      <div key={claim.id} className={`min-w-0 rounded-lg border-2 ${p.border} ${p.bg} p-4`}>
+        <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
+          <div className="min-w-0">
             {claim.status === 'assigned' && <span className="text-xs font-bold text-blue-600 bg-blue-100 px-2 py-0.5 rounded mr-2">NUEVO</span>}
             <span className="font-mono font-bold text-gray-900">{numLabel}</span>
           </div>
           <Badge variant={p.badge}>{CLAIM_PRIORITY_LABELS[claim.priority]}</Badge>
         </div>
-        <p className="text-sm font-medium text-gray-900 mb-1">{(claim.building as any)?.name || 'Sin edificio'}</p>
-        <p className="text-xs text-gray-500 mb-1">{(claim.elevator as any)?.code ? `Ascensor ${(claim.elevator as any).code}` : ''}</p>
-        <p className="text-sm text-gray-700 mb-2">{claim.subject}</p>
-        <div className="flex items-center gap-4 text-xs text-gray-500 mb-3">
+        <p className="break-words text-sm font-medium text-gray-900 mb-1">{claim.building?.name || 'Sin edificio'}</p>
+        <p className="break-words text-xs text-gray-500 mb-1">{claim.elevator?.code ? `Ascensor ${claim.elevator.code}` : ''}</p>
+        <p className="break-words text-sm text-gray-700 mb-2">{claim.subject}</p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 mb-3">
           <span className="flex items-center gap-1"><Clock size={12} /> {timeAgo(claim.received_at)}</span>
           {delay && <span className={`font-medium ${p.text}`}>{delay}</span>}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {claim.status === 'open' && !claim.assigned_to && (
-            <Button size="sm" disabled={actionLoading === claim.id} onClick={() => void handleTake(claim.id)}>
+            <Button size="sm" className="min-h-11" disabled={!!actionLoading} loading={actionLoading === claim.id} onClick={() => void handleTake(claim.id)}>
               <Play size={14} className="mr-1" /> Tomar reclamo
             </Button>
           )}
           {claim.status === 'assigned' && (
-            <Button size="sm" onClick={() => handleStartWork(claim.id)} disabled={actionLoading === claim.id}>
+            <Button size="sm" className="min-h-11" onClick={() => void handleStartWork(claim.id)} disabled={!!actionLoading} loading={actionLoading === claim.id}>
               <Play size={14} className="mr-1" /> Comenzar atención
             </Button>
           )}
           {claim.status === 'in_progress' && (
-            <Link to={`/tecnico/reclamos/${claim.id}`}>
-              <Button size="sm"><Play size={14} className="mr-1" /> Continuar atención</Button>
+            <Link to={`/tecnico/reclamos/${claim.id}`} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-dark focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
+              <Play size={14} className="mr-1" /> Continuar atención
             </Link>
           )}
           {claim.status === 'visited' && (
-            <Link to={`/tecnico/reclamos/${claim.id}`}>
-              <Button size="sm"><CheckCircle size={14} className="mr-1" /> Completar resolución</Button>
+            <Link to={`/tecnico/reclamos/${claim.id}`} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-dark focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
+              <CheckCircle size={14} className="mr-1" /> Completar resolución
             </Link>
           )}
-          {claim.status === 'resolved' && claim.assigned_to === userId && <Link to={`/tecnico/reclamos/${claim.id}`}><Button size="sm"><Eye size={14} className="mr-1" /> Agregar fotos / Ver</Button></Link>}
-          <Link to={`/tecnico/reclamos/${claim.id}`}>
-            <Button size="sm" variant="outline"><Eye size={14} className="mr-1" /> Ver detalle</Button>
+          {claim.status === 'resolved' && claim.assigned_to === userId && <Link to={`/tecnico/reclamos/${claim.id}`} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white hover:bg-primary-dark focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"><Eye size={14} className="mr-1" /> Agregar fotos / Ver</Link>}
+          <Link to={`/tecnico/reclamos/${claim.id}`} aria-label={`Ver reclamo: ${claim.subject}`} className="inline-flex min-h-11 items-center rounded-lg border-2 border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2">
+            <Eye size={14} className="mr-1" /> Ver detalle
           </Link>
         </div>
       </div>
@@ -149,9 +165,15 @@ export default function TechClaimsPage() {
           </div>
         </div>
 
+        {loadError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm text-danger">
+          <span className="flex min-w-0 items-center gap-2"><AlertCircle size={18} className="shrink-0" />{loadError}</span>
+          <Button variant="outline" size="sm" className="min-h-11" disabled={loading} onClick={() => void loadClaims()}><RefreshCw size={16} className="mr-2" />Reintentar</Button>
+        </div>}
+        {actionError && <div ref={actionErrorRef} role="alert" tabIndex={-1} className="rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{actionError}</div>}
+
         {loading ? (
-          <div className="flex justify-center py-12"><div className="w-8 h-8 border-4 border-secondary border-t-transparent rounded-full animate-spin" /></div>
-        ) : pending === 0 && resolved.length === 0 ? (
+          <div role="status" aria-label="Cargando reclamos" className="flex justify-center py-12"><div className="w-8 h-8 border-4 border-secondary border-t-transparent rounded-full animate-spin" /></div>
+        ) : pending === 0 && resolved.length === 0 && !loadError ? (
           <div className="text-center py-12">
             <CheckCircle size={48} className="mx-auto text-success mb-4" />
             <p className="text-lg font-medium text-gray-900">No tenés reclamos pendientes</p>

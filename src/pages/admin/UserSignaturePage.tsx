@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useAuth } from '@/hooks/useAuth';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
@@ -11,6 +12,8 @@ import { Upload, Trash2, AlertCircle, Check, Image as ImageIcon } from 'lucide-r
 const SIGNATURE_TYPES: SignatureType[] = ['technician', 'administrator', 'supervisor', 'representative'];
 
 export default function UserSignaturePage() {
+  const { profile } = useAuth();
+  const layoutRole = profile?.role || 'technician';
   const [signatures, setSignatures] = useState<UserSignature[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -82,7 +85,7 @@ export default function UserSignaturePage() {
 
   if (loading) {
     return (
-      <DashboardLayout role="admin" title="Mi Firma">
+      <DashboardLayout role={layoutRole} title="Mi Firma">
         <div className="flex justify-center py-12">
           <div className="w-8 h-8 border-4 border-secondary border-t-transparent rounded-full animate-spin" />
         </div>
@@ -91,7 +94,7 @@ export default function UserSignaturePage() {
   }
 
   return (
-    <DashboardLayout role="admin" title="Mi Firma">
+    <DashboardLayout role={layoutRole} title="Mi Firma">
       <div className="max-w-2xl mx-auto space-y-4 2xl:space-y-6">
         <div>
           <h2 className="text-xl 2xl:text-2xl font-bold text-gray-900">Firma para Documentos</h2>
@@ -177,20 +180,20 @@ export default function UserSignaturePage() {
             ) : (
               <div className="space-y-4">
                 {signatures.map((sig) => (
-                  <div key={sig.id} className="flex items-center gap-4 p-3 border rounded-lg">
+                  <div key={sig.id} className="flex flex-wrap items-center gap-3 p-3 border rounded-lg">
                     {urls[sig.id] ? (
                       <img
                         src={urls[sig.id]}
                         alt="Firma"
-                        className="h-16 w-32 object-contain border rounded"
+                        className="h-16 w-24 sm:w-32 shrink-0 object-contain border rounded"
                       />
                     ) : (
-                      <div className="h-16 w-32 bg-gray-100 rounded flex items-center justify-center">
+                      <div className="h-16 w-24 sm:w-32 shrink-0 bg-gray-100 rounded flex items-center justify-center">
                         <ImageIcon size={20} className="text-gray-400" />
                       </div>
                     )}
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Badge variant={sig.is_active ? 'success' : 'default'}>
                           {SIGNATURE_TYPE_LABELS[sig.signature_type]}
                         </Badge>
@@ -210,6 +213,7 @@ export default function UserSignaturePage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        aria-label="Revocar firma"
                         onClick={() => handleRevoke(sig.id)}
                       >
                         <Trash2 size={14} className="text-danger" />

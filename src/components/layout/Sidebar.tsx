@@ -104,18 +104,19 @@ export default function Sidebar({ role, onLogout, badgeCounts = {}, mobileOpen, 
 
       {/* Sidebar */}
       <aside
+        id="sicom-sidebar"
         aria-label="Navegación principal"
         data-testid="sicom-sidebar"
         className={cn(
-          'fixed left-0 top-0 z-50 h-full bg-white border-r border-gray-200 transition-all duration-300',
+          'fixed left-0 top-0 z-50 flex h-full max-h-dvh flex-col bg-white border-r border-gray-200 transition-transform duration-300',
           'w-56 lg:relative lg:translate-x-0 lg:w-56 2xl:lg:w-64',
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
         {/* Header */}
-        <div className="flex items-center justify-between h-14 2xl:h-16 px-3 2xl:px-4 border-b border-gray-200">
+        <div className="flex shrink-0 items-center justify-between h-14 2xl:h-16 px-3 2xl:px-4 border-b border-gray-200">
           {!collapsed && (
-            <Link to={menuItems[role]?.[0]?.path || ROUTES.ADMIN_DASHBOARD} className="flex items-center gap-2">
+            <Link to={menuItems[role]?.[0]?.path || ROUTES.ADMIN_DASHBOARD} onClick={onClose} className="flex items-center gap-2">
               <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
                 <span className="text-white font-bold text-sm">S</span>
               </div>
@@ -126,14 +127,14 @@ export default function Sidebar({ role, onLogout, badgeCounts = {}, mobileOpen, 
             onClick={onClose}
             type="button"
             aria-label="Cerrar menú"
-            className="p-2 rounded-lg hover:bg-gray-100 lg:hidden"
+            className="min-h-11 min-w-11 inline-flex items-center justify-center p-2 rounded-lg hover:bg-gray-100 lg:hidden"
           >
             {collapsed ? <Menu size={20} /> : <X size={20} />}
           </button>
         </div>
 
         {/* Navigation */}
-        <nav className="p-3 2xl:p-4 space-y-0.5 2xl:space-y-1 overflow-y-auto max-h-[calc(100vh-8rem)]">
+        <nav className="min-h-0 flex-1 overflow-y-auto p-3 2xl:p-4 space-y-0.5 2xl:space-y-1">
           {items.map((item) => {
             const isActive = location.pathname === item.path;
             const Icon = item.icon;
@@ -242,7 +243,7 @@ export default function Sidebar({ role, onLogout, badgeCounts = {}, mobileOpen, 
         </nav>
 
         {/* Footer */}
-        <div className="absolute bottom-0 left-0 right-0 p-3 2xl:p-4 border-t border-gray-200">
+        <div className="shrink-0 p-3 2xl:p-4 border-t border-gray-200">
           {!collapsed && (
             <p className="text-xs text-gray-400 text-center mb-2">SICOM Patagonia SRL v1.0.0</p>
           )}

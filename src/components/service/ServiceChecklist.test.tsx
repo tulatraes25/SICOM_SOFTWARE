@@ -58,6 +58,19 @@ describe('ServiceChecklist — Render', () => {
 });
 
 describe('ServiceChecklist — Cambio de estado', () => {
+  it('identifica el control y su estado seleccionado para teclado y lector de pantalla', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<ServiceChecklist items={makeItems()} onChange={onChange} />);
+    expect(screen.getByRole('button', { name: 'OK: Estado de puertas' })).toHaveAttribute('aria-pressed', 'true');
+    const observed = screen.getByRole('button', { name: 'Observado: Estado de puertas' });
+    expect(observed).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(observed);
+    const changed = onChange.mock.calls[0]![0] as ChecklistItem[];
+    rerender(<ServiceChecklist items={changed} onChange={onChange} />);
+    expect(screen.getByRole('button', { name: 'Observado: Estado de puertas' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'OK: Estado de puertas' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('cambio a Observado actualiza el ítem', () => {
     const onChange = vi.fn();
     render(<ServiceChecklist items={makeItems()} onChange={onChange} />);
@@ -133,6 +146,20 @@ describe('ServiceChecklist — Notas', () => {
 });
 
 describe('ServiceChecklist — readOnly', () => {
+  it('mantiene accesibles las observaciones guardadas sin habilitar su edición', () => {
+    const onChange = vi.fn();
+    render(<ServiceChecklist items={makeItems([{ notes: 'Revisión previa del mecanismo' }])} onChange={onChange} readOnly />);
+    const notesButton = screen.getByRole('button', { name: 'Ver observaciones de Estado de puertas' });
+    expect(notesButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(notesButton);
+    const notes = screen.getByRole('textbox', { name: 'Observaciones de Estado de puertas' });
+    expect(notes).toHaveValue('Revisión previa del mecanismo');
+    expect(notes).toHaveAttribute('readonly');
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar observaciones de Estado de puertas' }));
+    expect(screen.queryByRole('textbox', { name: 'Observaciones de Estado de puertas' })).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('readOnly no permite cambiar estado', () => {
     const onChange = vi.fn();
     render(<ServiceChecklist items={makeItems()} onChange={onChange} readOnly />);
