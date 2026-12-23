@@ -32,7 +32,13 @@ const demo = {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.load.mockResolvedValue(demo);
-  mocks.save.mockResolvedValue({});
+  mocks.save.mockImplementation(async input => ({
+    id: 'saved-slot', building_id: input.building_id, visit_year: input.year,
+    visit_month: input.month, visit_number: input.number, completed: input.completed,
+    visit_date: input.completed ? input.visit_date : null, technician_id: input.completed ? input.technician_id : null,
+    notes: input.notes, created_by: input.actor_id, updated_by: input.actor_id,
+    updated_at: '2025-10-08T15:00:00Z', row_version: 1,
+  }));
   mocks.history.mockResolvedValue([]);
 });
 afterEach(cleanup);
@@ -52,6 +58,7 @@ describe('Control mensual compartido por edificio', () => {
     await screen.findByText('Natania');
     fireEvent.change(screen.getByLabelText('Mes de la planilla'), { target: { value: '2025-10' } });
     await waitFor(() => expect(mocks.load).toHaveBeenCalledWith(2025, 10));
+    await screen.findByText('Natania');
     fireEvent.click(screen.getAllByRole('button', { name: 'Editar' })[0]!);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Visita realizada' }));
     fireEvent.change(screen.getByLabelText('Fecha de la visita'), { target: { value: '2025-10-05' } });
@@ -62,6 +69,9 @@ describe('Control mensual compartido por edificio', () => {
       visit_date: '2025-10-05', technician_id: 'tech-1', actor_id: 'tech-1',
     })));
     expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/guardada correctamente/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.load).toHaveBeenCalledTimes(2);
   });
 
   it('muestra una segunda visita registrada y quién la editó', async () => {
@@ -81,6 +91,27 @@ describe('Control mensual compartido por edificio', () => {
     expect(screen.getAllByText('Sin visita registrada')).toHaveLength(3);
   });
 
+
+  it('permite recuperar una carga fallida y reintentar un guardado sin perder los datos', async () => {
+    mocks.load.mockRejectedValueOnce(new Error('Sin conexión al cargar'));
+    render(<MonthlyBuildingVisitsPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión al cargar');
+    expect(screen.queryByText('No hay edificios para estos filtros.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+    await screen.findByText('Natania');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Editar' })[0]!);
+    fireEvent.change(screen.getByLabelText('Observaciones de la visita'), { target: { value: 'Conservar observación' } });
+    mocks.save.mockRejectedValueOnce(new Error('Sin conexión al guardar'));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar visita' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión al guardar');
+    expect(screen.getByLabelText('Observaciones de la visita')).toHaveValue('Conservar observación');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar visita' }));
+    expect(await screen.findByText(/guardada correctamente/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.save).toHaveBeenCalledTimes(2);
+    expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ notes: 'Conservar observación' }));
+  });
+
   it('presenta el conflicto de edición simultánea y no afirma que guardó', async () => {
     mocks.save.mockRejectedValue(new Error('Otro usuario modificó esta visita. Actualizá la planilla antes de guardar.'));
     render(<MonthlyBuildingVisitsPage />);
@@ -88,6 +119,7 @@ describe('Control mensual compartido por edificio', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Editar' })[0]!);
     fireEvent.click(screen.getByRole('button', { name: 'Guardar visita' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Otro usuario modificó/);
+    expect(screen.getByRole('dialog', { name: 'Editar visita mensual' })).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Editar visita mensual' })).toBeInTheDocument();
   });
 });

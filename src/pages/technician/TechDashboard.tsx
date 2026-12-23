@@ -4,7 +4,6 @@ import { useAuth } from '@/hooks/useAuth';
 import { listMyServiceRecords } from '@/services/serviceRecords.service';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent } from '@/components/ui/Card';
-import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import { SERVICE_STATUS_LABELS } from '@/config/constants';
 import { Search, FileText, Clock, CheckCircle, Plus, CalendarDays, ArrowRight, RefreshCcw } from 'lucide-react';
@@ -82,14 +81,12 @@ export default function TechDashboard() {
     <DashboardLayout role="technician" title="Panel del Técnico">
       <div className="space-y-4 2xl:space-y-6">
         <div className="space-y-2">
-          <Link to="/tecnico/ascensores">
-            <Button>
-              <Search size={16} className="mr-2" />
-              Buscar ascensor por edificio
-            </Button>
+          <Link to="/tecnico/ascensores" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-primary">
+            <Search size={16} className="mr-2 shrink-0" />
+            Buscar ascensor por edificio
           </Link>
           <p className="text-sm text-gray-600">Buscá el edificio o el código del ascensor para cargar un mantenimiento.</p>
-          <Link to="/tecnico/control-mensual" className="inline-flex items-center gap-2 rounded-lg border border-primary px-4 py-2 font-semibold text-primary hover:bg-primary/5">
+          <Link to="/tecnico/control-mensual" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-primary px-4 py-2 font-semibold text-primary hover:bg-primary/5">
             <CalendarDays size={18} /> Control mensual de edificios
           </Link>
         </div>
@@ -187,11 +184,9 @@ export default function TechDashboard() {
                 <FileText size={48} className="mx-auto mb-4 text-gray-300" />
                 <p className="text-gray-500">{activeFilter === 'all' ? 'No hay mantenimientos registrados' : 'No tenés mantenimientos en este estado.'}</p>
                 {activeFilter === 'all' && (
-                  <Link to="/tecnico/ascensores">
-                    <Button className="mt-4">
-                      <Plus size={16} className="mr-2" />
-                      Cargar Primer Mantenimiento
-                    </Button>
+                  <Link to="/tecnico/ascensores" className="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-primary">
+                    <Plus size={16} className="mr-2 shrink-0" />
+                    Cargar Primer Mantenimiento
                   </Link>
                 )}
               </div>
