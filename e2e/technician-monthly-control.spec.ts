@@ -25,7 +25,6 @@ function installMonthly(backend: FictionalBackend, role: 'technician' | 'admin' 
     }
     if (table === 'buildings' && method === 'GET') {
       if (state.failNextLoad) {
-        state.failNextLoad = false;
         await backend.json(route, { message: 'Error ficticio al cargar edificios' }, 400);
       } else await backend.json(route, buildings);
       return true;
@@ -127,6 +126,9 @@ test('Control mensual: errores de carga y guardado visibles, datos conservados y
   await page.goto('/tecnico/control-mensual');
   await expect(page.getByRole('alert')).toContainText('Error ficticio al cargar edificios');
   await expect(page.getByText('No hay edificios para estos filtros.')).toHaveCount(0);
+  // Keep the simulated outage active until the user explicitly retries; StrictMode
+  // may mount the page twice and the SDK may retry a request on its own.
+  state.failNextLoad = false;
   await activate(page.getByRole('button', { name: 'Actualizar', exact: true }), isMobile);
   await expect(page.getByRole('region', { name: slotName(2), exact: true })).toBeVisible();
 

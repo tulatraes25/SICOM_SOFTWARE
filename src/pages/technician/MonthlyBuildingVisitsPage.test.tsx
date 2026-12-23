@@ -91,6 +91,27 @@ describe('Control mensual compartido por edificio', () => {
     expect(screen.getAllByText('Sin visita registrada')).toHaveLength(3);
   });
 
+
+  it('permite recuperar una carga fallida y reintentar un guardado sin perder los datos', async () => {
+    mocks.load.mockRejectedValueOnce(new Error('Sin conexión al cargar'));
+    render(<MonthlyBuildingVisitsPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión al cargar');
+    expect(screen.queryByText('No hay edificios para estos filtros.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+    await screen.findByText('Natania');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Editar' })[0]!);
+    fireEvent.change(screen.getByLabelText('Observaciones de la visita'), { target: { value: 'Conservar observación' } });
+    mocks.save.mockRejectedValueOnce(new Error('Sin conexión al guardar'));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar visita' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión al guardar');
+    expect(screen.getByLabelText('Observaciones de la visita')).toHaveValue('Conservar observación');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar visita' }));
+    expect(await screen.findByText(/guardada correctamente/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.save).toHaveBeenCalledTimes(2);
+    expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ notes: 'Conservar observación' }));
+  });
+
   it('presenta el conflicto de edición simultánea y no afirma que guardó', async () => {
     mocks.save.mockRejectedValue(new Error('Otro usuario modificó esta visita. Actualizá la planilla antes de guardar.'));
     render(<MonthlyBuildingVisitsPage />);
