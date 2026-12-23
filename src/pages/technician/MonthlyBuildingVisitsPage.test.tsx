@@ -32,7 +32,13 @@ const demo = {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.load.mockResolvedValue(demo);
-  mocks.save.mockResolvedValue({});
+  mocks.save.mockImplementation(async input => ({
+    id: 'saved-slot', building_id: input.building_id, visit_year: input.year,
+    visit_month: input.month, visit_number: input.number, completed: input.completed,
+    visit_date: input.completed ? input.visit_date : null, technician_id: input.completed ? input.technician_id : null,
+    notes: input.notes, created_by: input.actor_id, updated_by: input.actor_id,
+    updated_at: '2025-10-08T15:00:00Z', row_version: 1,
+  }));
   mocks.history.mockResolvedValue([]);
 });
 afterEach(cleanup);
@@ -52,6 +58,7 @@ describe('Control mensual compartido por edificio', () => {
     await screen.findByText('Natania');
     fireEvent.change(screen.getByLabelText('Mes de la planilla'), { target: { value: '2025-10' } });
     await waitFor(() => expect(mocks.load).toHaveBeenCalledWith(2025, 10));
+    await screen.findByText('Natania');
     fireEvent.click(screen.getAllByRole('button', { name: 'Editar' })[0]!);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Visita realizada' }));
     fireEvent.change(screen.getByLabelText('Fecha de la visita'), { target: { value: '2025-10-05' } });
@@ -62,6 +69,9 @@ describe('Control mensual compartido por edificio', () => {
       visit_date: '2025-10-05', technician_id: 'tech-1', actor_id: 'tech-1',
     })));
     expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/guardada correctamente/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.load).toHaveBeenCalledTimes(2);
   });
 
   it('muestra una segunda visita registrada y quién la editó', async () => {
@@ -88,6 +98,7 @@ describe('Control mensual compartido por edificio', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Editar' })[0]!);
     fireEvent.click(screen.getByRole('button', { name: 'Guardar visita' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Otro usuario modificó/);
+    expect(screen.getByRole('dialog', { name: 'Editar visita mensual' })).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Editar visita mensual' })).toBeInTheDocument();
   });
 });

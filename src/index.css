@@ -97,3 +97,10 @@ body {
     overflow-y: auto;
   }
 }
+
+/* A modal must remain within the visible phone viewport. Its body scrolls
+   independently while the header and confirmation buttons stay in reach. */
+.sicom-responsive-dialog {
+  max-height: calc(100vh - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+}

@@ -12,7 +12,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
     const inputId = id || label?.toLowerCase().replace(/\s/g, '-');
 
     return (
-      <div className="w-full">
+      <div className="w-full min-w-0">
         {label && (
           <label
             htmlFor={inputId}
@@ -25,7 +25,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
           ref={ref}
           id={inputId}
           className={cn(
-            'w-full px-3 py-2 border rounded-lg shadow-sm',
+            'w-full min-w-0 max-w-full max-lg:min-h-11 max-lg:text-base px-3 py-2 border rounded-lg shadow-sm',
             'focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary',
             'placeholder:text-gray-400',
             error

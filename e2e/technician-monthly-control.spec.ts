@@ -18,14 +18,15 @@ function installMonthly(backend: FictionalBackend, role: 'technician' | 'admin' 
     const table = url.pathname.replace('/rest/v1/', '');
     if (table === 'profiles' && method === 'GET') {
       const self = role === 'admin' ? adminProfile : fixtureProfile;
-      const staff = role === 'admin' ? [self, otherTech] : [self, otherTech];
-      await backend.json(route, url.searchParams.has('role') ? staff : self);
+      const rows = url.searchParams.has('role') ? [self, otherTech] : [self];
+      const single = (route.request().headers().accept || '').includes('application/vnd.pgrst.object+json');
+      await backend.json(route, single ? rows[0] : rows);
       return true;
     }
     if (table === 'buildings' && method === 'GET') {
       if (state.failNextLoad) {
         state.failNextLoad = false;
-        await backend.json(route, { message: 'Error ficticio al cargar edificios' }, 503);
+        await backend.json(route, { message: 'Error ficticio al cargar edificios' }, 400);
       } else await backend.json(route, buildings);
       return true;
     }
@@ -46,7 +47,7 @@ function installMonthly(backend: FictionalBackend, role: 'technician' | 'admin' 
         if (!body || Array.isArray(body)) throw new Error('Invalid fictional visit payload');
         const existing = state.visits.find(v => v.id === url.searchParams.get('id')?.replace('eq.', ''));
         if (method === 'PATCH' && (!existing || String(existing.row_version) !== url.searchParams.get('row_version')?.replace('eq.', ''))) {
-          await backend.json(route, null);
+          await backend.json(route, []);
           return true;
         }
         const saved = {
@@ -56,7 +57,7 @@ function installMonthly(backend: FictionalBackend, role: 'technician' | 'admin' 
         if (existing) state.visits.splice(state.visits.indexOf(existing), 1, saved);
         else state.visits.push(saved);
         state.events.unshift({ id: String(state.events.length + 1), actor_id: USER_ID, operation: existing ? 'updated' : 'created', before_state: existing || null, after_state: saved, created_at: TIMESTAMP });
-        await backend.json(route, saved);
+        await backend.json(route, method === 'PATCH' ? [saved] : saved);
         return true;
       }
     }
@@ -79,6 +80,7 @@ test('Control mensual: tocar Editar muy abajo abre inmediatamente la edición vi
   await expect(page).toHaveURL(/\/tecnico\/control-mensual$/);
   const slot = page.getByRole('region', { name: slotName(1), exact: true });
   await expect(slot).toBeVisible();
+  const date = (await page.getByLabel('Mes de la planilla').inputValue()) + '-01';
   const edit = slot.getByRole('button', { name: 'Editar', exact: true });
   // The regression was caused by the form being inserted above the entire long list.
   // The click scrolls to the last building, but the next assertion never scrolls.
@@ -90,8 +92,6 @@ test('Control mensual: tocar Editar muy abajo abre inmediatamente la edición vi
   await expect(modal.getByRole('heading')).toContainText(lastBuilding.name);
   if (isMobile) await expectTouchTarget(modal.getByRole('button', { name: 'Guardar visita' }), page);
   await assertNoHorizontalOverflow(page);
-  const period = await page.getByLabel('Mes de la planilla').inputValue();
-  const date = period + '-01';
   await activate(modal.getByRole('checkbox', { name: 'Visita realizada' }), isMobile);
   await modal.getByLabel('Fecha de la visita').fill(date);
   await modal.getByLabel('Técnico que realizó la visita').selectOption(USER_ID);
@@ -132,10 +132,10 @@ test('Control mensual: errores de carga y guardado visibles, datos conservados y
 
   await page.getByRole('searchbox', { name: 'Buscar edificio' }).fill(lastBuilding.name);
   const slot = page.getByRole('region', { name: slotName(2), exact: true });
+  const date = (await page.getByLabel('Mes de la planilla').inputValue()) + '-01';
   await activate(slot.getByRole('button', { name: 'Editar', exact: true }), isMobile);
   const modal = page.getByRole('dialog', { name: 'Editar visita mensual' });
   await activate(modal.getByRole('checkbox', { name: 'Visita realizada' }), isMobile);
-  const date = (await page.getByLabel('Mes de la planilla').inputValue()) + '-01';
   await modal.getByLabel('Fecha de la visita').fill(date);
   await modal.getByLabel('Técnico que realizó la visita').selectOption(USER_ID);
   const notes = modal.getByLabel('Observaciones de la visita');

@@ -106,7 +106,7 @@ export async function saveMonthlyVisit(input: SaveMonthlyVisitInput): Promise<Mo
       .eq('row_version', input.existing.row_version)
       .select('*').maybeSingle();
 
-    if (error) throw error;
+    if (error) throw new Error(error.message);
     if (!data) throw new Error('Otro usuario modificó esta visita. Actualizá la planilla antes de guardar.');
     return data as MonthlyBuildingVisit;
   }
@@ -125,7 +125,7 @@ export async function saveMonthlyVisit(input: SaveMonthlyVisitInput): Promise<Mo
 
   if (error) {
     if (error.code === '23505') throw new Error('Otro usuario ya registró esta casilla. Actualizá la planilla.');
-    throw error;
+    throw new Error(error.message);
   }
   return data as MonthlyBuildingVisit;
 }
@@ -134,6 +134,6 @@ export async function getMonthlyVisitEvents(visitId: string): Promise<MonthlyVis
   const { data, error } = await supabase.from('monthly_building_visit_events')
     .select('id, actor_id, operation, before_state, after_state, created_at')
     .eq('visit_id', visitId).order('created_at', { ascending: false }).limit(30);
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return (data || []) as MonthlyVisitEvent[];
 }
