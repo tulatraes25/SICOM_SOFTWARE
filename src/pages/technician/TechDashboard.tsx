@@ -1,3 +1,4 @@
+import { formatServiceTypes } from '@/lib/serviceTypes';
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -205,7 +206,7 @@ export default function TechDashboard() {
                         <div>
                           {elevator?.building?.name && <p className="font-medium text-gray-900">{elevator.building.name}</p>}
                           <p className="font-mono font-medium">{elevator?.code || '-'}</p>
-                          <p className="text-sm text-gray-600">{formatDateOnlyEsAR(record.service_date)} - {record.service_type}</p>
+                          <p className="text-sm text-gray-600">{formatDateOnlyEsAR(record.service_date)} - {formatServiceTypes(record)}</p>
                           {record.status === 'draft' && <p className="mt-1 text-sm font-semibold text-primary">Continuar borrador</p>}
                         </div>
                         <Badge variant={STATUS_BADGE_VARIANT[record.status] || 'default'}>

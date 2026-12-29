@@ -110,6 +110,7 @@ export interface ServiceRecord {
   service_date: string;
   service_time?: string;
   service_type: ServiceType;
+  secondary_service_type?: ServiceType | null;
   status: ServiceRecordStatus;
   description?: string;
   technical_report?: string;
@@ -727,5 +728,4 @@ export const SERVICE_ORDER_STATUS_LABELS: Record<ServiceOrderStatus, string> = {
   visited: 'Visitado', completed: 'Completado', approved: 'Aprobado',
   changes_requested: 'Correcciones solicitadas', cancelled: 'Cancelado',
 };
-
 

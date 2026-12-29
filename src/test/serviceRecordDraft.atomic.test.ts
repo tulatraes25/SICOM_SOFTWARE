@@ -95,10 +95,48 @@ describe('atomic maintenance draft migration', () => {
     `);
     await db.exec(existingPolicies);
     await db.exec(migration);
+    await db.exec(`
+      ALTER TABLE elevators ADD COLUMN active boolean DEFAULT true;
+      ALTER TABLE service_records ADD COLUMN service_time time, ADD COLUMN final_report_text text;
+      CREATE FUNCTION public.is_active_responsible() RETURNS boolean LANGUAGE sql STABLE AS
+        $$ SELECT EXISTS (SELECT FROM profiles WHERE id = auth.uid() AND role = 'responsible' AND active) $$;
+    `);
+    await db.exec(readFileSync(resolve('supabase/migrations/20261229144612_secondary_maintenance_type.sql'), 'utf8'));
   }, 30_000);
   beforeEach(async () => { await db.exec('BEGIN'); });
   afterEach(async () => { await db.exec('ROLLBACK; RESET ROLE'); });
   afterAll(async () => { await db?.close(); });
+
+  it('keeps both categories on one draft, preserves old clients and supports explicit removal', async () => {
+    await actAs(ids.technician);
+    const pair = { ...values, secondary_service_type: 'correctivo' };
+    expect((await save({ values: pair })).rows[0].record).toMatchObject(pair);
+    expect((await save()).rows[0].record).toMatchObject(pair);
+    expect((await db.query('SELECT id FROM service_records')).rows).toHaveLength(1);
+    expect((await db.query('SELECT id FROM service_checklist_items')).rows).toHaveLength(checklist.length);
+    expect((await save({ values: { ...values, secondary_service_type: null } })).rows[0].record)
+      .toMatchObject({ service_type: 'preventivo', secondary_service_type: null });
+  });
+
+  it.each(['preventivo', 'incorrecto', ['correctivo', 'otro']])('rejects duplicate or invalid second category %j', async second => {
+    await actAs(ids.technician);
+    await expect(save({ values: { ...values, secondary_service_type: second } })).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('shows both types only on approved records in the assigned responsible portal', async () => {
+    await actAs(ids.technician);
+    await save({ values: { ...values, secondary_service_type: 'correctivo' } });
+    await db.exec('RESET ROLE');
+    await db.query('UPDATE elevators SET responsible_user_id=$1 WHERE id=$2', [ids.responsible, ids.elevator]);
+    await actAs(ids.responsible);
+    const history = async () => (await db.query('SELECT service_type FROM get_responsible_service_records()')).rows;
+    expect(await history()).toEqual([]);
+    await db.exec("RESET ROLE; UPDATE service_records SET status='approved'");
+    await actAs(ids.responsible);
+    expect(await history()).toEqual([{ service_type: 'preventivo + correctivo' }]);
+    await actAs(ids.other);
+    expect(await history()).toEqual([]);
+  });
 
   it('uses invoker security and never grants anonymous execution', async () => {
     expect((await db.query('SELECT prosecdef FROM pg_proc WHERE proname = $1', ['save_service_record_draft'])).rows).toEqual([{ prosecdef: false }]);

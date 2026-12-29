@@ -1,3 +1,4 @@
+import { formatServiceTypes } from '@/lib/serviceTypes';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { listPendingServiceRecords, getSupervisorStats } from '@/services/supervisor.service';
@@ -115,7 +116,7 @@ export default function SupervisorDashboard() {
                             {elevator?.building?.name} - {technician?.full_name || 'Técnico'}
                           </p>
                           <p className="text-xs text-gray-500">
-                            {formatDateOnlyEsAR(record.service_date)} - {record.service_type}
+                            {formatDateOnlyEsAR(record.service_date)} - {formatServiceTypes(record)}
                           </p>
                         </div>
                         <Button size="sm">

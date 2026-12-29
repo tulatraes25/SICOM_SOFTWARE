@@ -159,6 +159,12 @@ test('un mantenimiento nuevo conserva datos y una foto real tras recargas y env√
   await activate(page.getByRole('button', { name: 'Buscar', exact: true }), isMobile);
   await activate(page.getByRole('button', { name: 'Cargar Mantenimiento', exact: true }), isMobile);
   await page.getByLabel('Fecha del servicio').fill(DATE);
+  const second = page.getByLabel('Segundo tipo (opcional)', { exact: true });
+  if (isMobile) await expectTouchTarget(second, page);
+  await expect(second).toHaveValue('');
+  await expect(second.locator('option[value="preventivo"]')).toHaveCount(0);
+  await second.selectOption('correctivo');
+  await assertNoHorizontalOverflow(page);
   await page.getByPlaceholder('Describa los trabajos realizados...').fill('Mantenimiento nuevo ficticio, creado desde el tel√©fono.');
   await activate(page.getByRole('button', { name: 'Observado: Estado de puertas', exact: true }), isMobile);
   await activate(page.getByRole('button', { name: 'Ver observaciones de Estado de puertas', exact: true }), isMobile);
@@ -166,12 +172,15 @@ test('un mantenimiento nuevo conserva datos y una foto real tras recargas y env√
   await activate(page.getByRole('button', { name: 'Guardar y agregar fotos', exact: true }), isMobile);
   await expect(page).toHaveURL(/\/tecnico\/mantenimientos\/[0-9a-f-]+\/editar$/);
   expect(backend.records).toHaveLength(1);
+  expect(backend.records[0]).toMatchObject({ service_type: 'preventivo', secondary_service_type: 'correctivo' });
   const savedId = backend.records[0].id;
   expect(savedId).not.toBe(RECORD_ID);
   expect(backend.records[0].status).toBe('draft');
   expect(backend.records[0].checklist).toHaveLength(13);
 
   await page.reload();
+  await expect(second).toHaveValue('correctivo');
+  await expect(page.getByLabel('Tipo de servicio', { exact: true })).toHaveValue('preventivo');
   await expect(page.getByPlaceholder('Describa los trabajos realizados...')).toHaveValue('Mantenimiento nuevo ficticio, creado desde el tel√©fono.');
   await expect(page.getByRole('button', { name: 'Observado: Estado de puertas', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('heading', { name: 'Fotos (0/10)', exact: true })).toBeVisible();
@@ -230,6 +239,7 @@ test('un mantenimiento nuevo conserva datos y una foto real tras recargas y env√
   await activate(page.getByRole('button', { name: 'Filtrar por En Revisi√≥n: 1', exact: true }), isMobile);
   await activate(page.getByRole('link', { name: `Ver mantenimiento ${ELEVATOR_CODE}`, exact: true }), isMobile);
   await expect(page).toHaveURL(new RegExp(`/tecnico/mantenimientos/${savedId}$`));
+  await expect(page.getByText('Preventivo + Correctivo', { exact: true })).toBeVisible();
   await expect(page.getByText('Mantenimiento ficticio terminado, con fotograf√≠a adjunta.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Editar', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Fotos (1/10)', exact: true })).toBeVisible();

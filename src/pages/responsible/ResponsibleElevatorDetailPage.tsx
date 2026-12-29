@@ -1,3 +1,4 @@
+import { formatServiceTypes } from '@/lib/serviceTypes';
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
@@ -13,7 +14,6 @@ import { formatVisitDuration } from '@/utils/visitDuration';
 function formatDateOnly(v?: string | null): string { if (!v) return '-'; const [y, m, d] = v.slice(0, 10).split('-'); return `${Number(d)}/${Number(m)}/${y}`; }
 function formatTime(ts?: string | null): string { if (!ts) return '-'; return new Date(ts).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }); }
 const CHECKLIST_LABELS: Record<string, string> = { ok: 'Correcto', needs_attention: 'Requiere atención', failed: 'Falló', na: 'No aplica' };
-const SERVICE_TYPE_LABELS: Record<string, string> = { preventivo: 'Preventivo', correctivo: 'Correctivo', emergencia: 'Emergencia', inspeccion: 'Inspección', instalacion: 'Instalación', otro: 'Otro' };
 const ORDER_TYPE_LABELS: Record<string, string> = { preventive: 'Preventivo', corrective: 'Correctivo', emergency: 'Emergencia', inspection: 'Inspección', claim_response: 'Respuesta a reclamo', budgeted_work: 'Trabajo presupuestado', modernization: 'Modernización', other: 'Otro' };
 const ELEVATOR_TYPE_LABELS: Record<string, string> = { passenger: 'Pasajeros', freight: 'Carga', service: 'Servicio', hospital: 'Camillero', dumbwaiter: 'Montacargas liviano', other: 'Otro', pasajeros: 'Pasajeros', carga: 'Carga', servicio: 'Servicio' };
 const CONTRACTUAL_STATUS_LABELS: Record<string, string> = { active: 'Activo', inactive: 'Inactivo', suspended: 'Suspendido', expired: 'Vencido', pending: 'Pendiente' };
@@ -130,7 +130,7 @@ export default function ResponsibleElevatorDetailPage() {
               const recordChecklist = checklistByRecord.get(r.id) || [];
               return (
                 <div key={r.id} className="p-3 bg-gray-50 rounded-lg" data-testid={`maintenance-${r.id}`}>
-                  <div className="flex items-center gap-2"><span className="text-sm font-semibold">{formatDateOnly(r.service_date)}</span><Badge variant="info" className="text-xs">{SERVICE_TYPE_LABELS[r.service_type] || r.service_type}</Badge></div>
+                  <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold">{formatDateOnly(r.service_date)}</span><Badge variant="info" className="text-xs">{formatServiceTypes(r)}</Badge></div>
                   <p className="text-xs text-gray-600 mt-1">{techName(r.technician_id)}</p>
                   {r.description && <p className="text-xs text-gray-500 mt-1 line-clamp-2">{r.description}</p>}
                   {r.technical_report && <p className="text-xs text-gray-500 mt-1 line-clamp-2 italic">{r.technical_report}</p>}

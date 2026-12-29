@@ -182,6 +182,12 @@ describe('serviceRecords.service — saveServiceRecordDraft', () => {
     expect(mockRpc.mock.calls[0][1].p_checklist).toEqual(checklist);
   });
 
+  it('no confirma un parte combinado cuando el servidor devuelve únicamente el principal', async () => {
+    mockRpc.mockResolvedValue({ data: { id: 'record-demo', ...values }, error: null });
+    await expect(saveServiceRecordDraft('record-demo', 'elevator-demo', { ...values, secondary_service_type: 'otro' }, checklist))
+      .rejects.toThrow('segundo tipo');
+  });
+
   it('propaga los errores del RPC para que el formulario conserve el trabajo y no envíe', async () => {
     const error = { code: '42501', message: 'No tenés permisos para este mantenimiento' };
     mockRpc.mockResolvedValue({ data: null, error });

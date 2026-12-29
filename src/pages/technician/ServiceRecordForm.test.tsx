@@ -301,6 +301,34 @@ describe('ServiceRecordForm — Modo creación: fecha', () => {
 });
 
 describe('ServiceRecordForm — Modo creación: tipo por defecto', () => {
+  it('admite dos tipos distintos y conserva ambos si se invierte el orden', async () => {
+    renderCreationForm();
+    const second = await screen.findByLabelText('Segundo tipo (opcional)');
+    expect(second).toHaveValue('');
+    expect(second.querySelector('option[value="preventivo"]')).toBeNull();
+    fireEvent.change(second, { target: { value: 'correctivo' } });
+    fireEvent.change(screen.getByLabelText('Tipo de servicio'), { target: { value: 'correctivo' } });
+    expect(second).toHaveValue('preventivo');
+    expect(second.querySelector('option[value="correctivo"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Borrador/i }));
+    await waitFor(() => expect(mocks.mockSaveServiceRecordDraft).toHaveBeenCalledTimes(1));
+    expect(mocks.mockSaveServiceRecordDraft.mock.calls[0][2]).toMatchObject({
+      service_type: 'correctivo', secondary_service_type: 'preventivo',
+    });
+  });
+
+  it('permite volver a un solo tipo en un borrador existente', async () => {
+    renderEditForm({ secondary_service_type: 'inspeccion' });
+    const second = await screen.findByLabelText('Segundo tipo (opcional)');
+    expect(second).toHaveValue('inspeccion');
+    fireEvent.change(second, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Borrador/i }));
+    await waitFor(() => expect(mocks.mockSaveServiceRecordDraft).toHaveBeenCalledTimes(1));
+    expect(mocks.mockSaveServiceRecordDraft.mock.calls[0][2]).toMatchObject({
+      service_type: 'preventivo', secondary_service_type: null,
+    });
+  });
+
   it('muestra tipo Preventivo por defecto', async () => {
     renderCreationForm();
     await waitFor(() => {
