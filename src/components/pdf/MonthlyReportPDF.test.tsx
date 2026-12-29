@@ -91,11 +91,12 @@ describe('MonthlyReportPDF — Contenido base', () => {
   it('mantenimientos', () => {
     renderPdf({
       maintenances: [
-        { service_type: 'preventivo', status: 'approved', service_date: '2026-07-05', technician: { full_name: 'Juan Técnico' }, description: 'Mantenimiento preventivo trimestral' },
+        { service_type: 'preventivo', secondary_service_type: 'correctivo', status: 'approved', service_date: '2026-07-05', technician: { full_name: 'Juan Técnico' }, description: 'Mantenimiento preventivo trimestral' },
       ],
     });
     expect(screen.getAllByText(/Mantenimientos Realizados/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Juan Técnico').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Preventivo + Correctivo')).toBeInTheDocument();
     expect(screen.getAllByText('Mantenimiento preventivo trimestral').length).toBeGreaterThanOrEqual(1);
   });
 

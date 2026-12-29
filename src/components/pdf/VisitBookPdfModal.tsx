@@ -117,7 +117,7 @@ export default function VisitBookPdfModal({
       const enriched = await Promise.all(entries.map(async (entry: any) => {
         if (entry.service_record_id) {
           const { data: sr, error: srErr } = await supabase.from('service_records')
-            .select('service_type, service_date, description, technical_report, observations, final_report_text')
+            .select('service_type, secondary_service_type, service_date, description, technical_report, observations, final_report_text')
             .eq('id', entry.service_record_id).maybeSingle();
           if (srErr) throw new Error(`No se pudo cargar el mantenimiento del asiento N.º ${entry.entry_number}`);
           entry._serviceRecord = sr;

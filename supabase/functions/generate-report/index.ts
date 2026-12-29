@@ -106,6 +106,10 @@ serve(async (req) => {
   }
 });
 
+function serviceTypes(record: { service_type: string; secondary_service_type?: string | null }): string {
+  return [record.service_type, record.secondary_service_type].filter(Boolean).join(" + ");
+}
+
 function buildReportPrompt(serviceRecord: any, checklist: any[]): string {
   const elevator = serviceRecord.elevator;
   const building = elevator?.building;
@@ -138,7 +142,7 @@ UBICACIÓN:
 
 DATOS DEL SERVICIO:
 - Fecha: ${serviceRecord.service_date}
-- Tipo de servicio: ${serviceRecord.service_type}
+- Tipo de servicio: ${serviceTypes(serviceRecord)}
 - Técnico: ${serviceRecord.technician?.full_name || "No informado"}
 
 IMPORTANTE: Usa EXACTAMENTE la fecha indicada arriba (formato: AAAA-MM-DD) en todo el informe. No uses la fecha actual ni inventes otra fecha.
@@ -210,7 +214,7 @@ ${checklistSummary || "No completado"}
 ${serviceRecord.observations || "Sin observaciones adicionales."}
 
 5. CONCLUSIÓN TÉCNICA
-El servicio de ${serviceRecord.service_type} fue realizado satisfactoriamente.
+El servicio de ${serviceTypes(serviceRecord)} fue realizado satisfactoriamente.
 Estado operativo informado: ${serviceRecord.operational_status_at_service || "N/D"}
 Estado de conservación informado: ${serviceRecord.conservation_status_at_service || "N/D"}
 

@@ -151,7 +151,7 @@ export async function getVisitEntry(id: string): Promise<ElevatorVisitEntry | nu
   if (entry.service_record_id) {
     const { data } = await supabase
       .from('service_records')
-      .select('id, service_type, status, service_date, description, technical_report, observations, final_report_text, operational_status_at_service, conservation_status_at_service')
+      .select('id, service_type, secondary_service_type, status, service_date, description, technical_report, observations, final_report_text, operational_status_at_service, conservation_status_at_service')
       .eq('id', entry.service_record_id)
       .maybeSingle();
     serviceRecord = data;

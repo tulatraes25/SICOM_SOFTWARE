@@ -1,3 +1,4 @@
+import { formatServiceTypes } from '@/lib/serviceTypes';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getServiceRecordById, submitServiceRecord } from '@/services/serviceRecords.service';
@@ -204,7 +205,7 @@ export default function ServiceRecordDetail() {
               </div>
               <div>
                 <p className="text-sm text-gray-500">Tipo</p>
-                <p className="font-medium capitalize">{record.service_type}</p>
+                <p className="font-medium capitalize">{formatServiceTypes(record)}</p>
               </div>
               <div>
                 <p className="text-sm text-gray-500">Estado operativo</p>

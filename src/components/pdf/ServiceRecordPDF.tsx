@@ -1,3 +1,4 @@
+import { formatServiceTypes } from '@/lib/serviceTypes';
 import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
 import { COMPANY_NAME, COMPANY_SLOGAN, COMPANY_WEBSITE } from '@/config/constants';
 import logoSicom from '@/assets/logo-sicom.png';
@@ -7,6 +8,7 @@ interface ServiceRecordPDFProps {
   record: {
     service_date: string;
     service_type: string;
+    secondary_service_type?: string | null;
     operational_status_at_service?: string;
     conservation_status_at_service?: string;
     description?: string;
@@ -153,6 +155,8 @@ export default function ServiceRecordPDF({
             <View style={styles.dataItem}><Text style={styles.label}>ESTADO OPERATIVO</Text><Text style={[styles.statusBadge, getStatusStyle(record.operational_status_at_service || '')]}>{getStatusLabel(record.operational_status_at_service || '')}</Text></View>
             <View style={styles.dataItem}><Text style={styles.label}>ESTADO CONSERVACIÓN</Text><Text style={[styles.statusBadge, getStatusStyle(record.conservation_status_at_service || '')]}>{getStatusLabel(record.conservation_status_at_service || '')}</Text></View>
           </View>
+          <Text style={styles.label}>TIPO DE SERVICIO</Text>
+          <Text style={styles.value}>{formatServiceTypes(record)}</Text>
         </View>
 
         {/* Informe */}

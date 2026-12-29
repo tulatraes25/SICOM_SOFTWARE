@@ -165,3 +165,8 @@ describe('ServiceRecordPDF — Footer aprobado', () => {
     expect(body).not.toMatch(/Aprobado por:.*Administrador/);
   });
 });
+
+it('muestra los dos tipos en la ficha del mismo parte', () => {
+  renderPdf({ record: { secondary_service_type: 'inspeccion' } });
+  expect(screen.getByText('Preventivo + Inspección')).toBeInTheDocument();
+});

@@ -47,6 +47,7 @@ export default function ServiceRecordForm() {
   const [formData, setFormData] = useState<{
     service_date: string;
     service_type: ServiceType;
+    secondary_service_type: ServiceType | null;
     operational_status_at_service: string;
     conservation_status_at_service: string;
     description: string;
@@ -55,6 +56,7 @@ export default function ServiceRecordForm() {
   }>({
     service_date: getLocalDateInputValue(),
     service_type: 'preventivo',
+    secondary_service_type: null,
     operational_status_at_service: '',
     conservation_status_at_service: '',
     description: '',
@@ -89,7 +91,8 @@ export default function ServiceRecordForm() {
         setElevator(elevatorData);
         setFormData({
           service_date: record.service_date,
-          service_type: record.service_type as ServiceType,
+          service_type: record.service_type,
+          secondary_service_type: record.secondary_service_type ?? null,
           operational_status_at_service: record.operational_status_at_service || '',
           conservation_status_at_service: record.conservation_status_at_service || '',
           description: record.description || '',
@@ -131,6 +134,7 @@ export default function ServiceRecordForm() {
         setFormData({
           service_date: getLocalDateInputValue(),
           service_type: 'preventivo',
+          secondary_service_type: null,
           operational_status_at_service: data.operational_status,
           conservation_status_at_service: data.conservation_status,
           description: '',
@@ -306,7 +310,7 @@ export default function ServiceRecordForm() {
           <CardContent>
             <h3 className="font-semibold text-gray-900 mb-4">Datos del Servicio</h3>
             
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <Input
                 label="Fecha del servicio"
                 type="date"
@@ -317,8 +321,31 @@ export default function ServiceRecordForm() {
               <Select
                 label="Tipo de servicio"
                 value={formData.service_type}
-                onChange={(e) => setFormData({ ...formData, service_type: e.target.value as ServiceType })}
+                onChange={(e) => {
+                  const selected = e.target.value as ServiceType;
+                  // Swap if the second type becomes primary, keeping both selections.
+                  setFormData(previous => ({
+                    ...previous,
+                    service_type: selected,
+                    secondary_service_type: previous.secondary_service_type === selected
+                      ? previous.service_type : previous.secondary_service_type,
+                  }));
+                }}
                 options={Object.entries(SERVICE_TYPE_LABELS).map(([value, label]) => ({ value, label }))}
+              />
+              <Select
+                label="Segundo tipo (opcional)"
+                value={formData.secondary_service_type ?? ''}
+                onChange={(e) => {
+                  const selected = e.target.value as ServiceType | '';
+                  setFormData(previous => ({ ...previous, secondary_service_type: selected || null }));
+                }}
+                options={[
+                  { value: '', label: 'Sin segundo tipo' },
+                  ...Object.entries(SERVICE_TYPE_LABELS)
+                    .filter(([value]) => value !== formData.service_type)
+                    .map(([value, label]) => ({ value, label })),
+                ]}
               />
             </div>
 

@@ -1,3 +1,4 @@
+import { formatServiceTypes } from '@/lib/serviceTypes';
 import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
 import logoSicom from '@/assets/logo-sicom.png';
 
@@ -191,7 +192,7 @@ export default function MonthlyReportPDF({ report, maintenances, serviceOrders, 
               {maintenances.map((m: any, i: number) => (
                 <View key={i} style={s.entryCard}>
                   <View style={s.entryHeader}>
-                    <Text style={s.entryType}>{SERVICE_TYPE_MAP[m.service_type] || m.service_type}</Text>
+                    <Text style={s.entryType}>{formatServiceTypes(m, SERVICE_TYPE_MAP)}</Text>
                     <View style={s.statusPill}><Text style={s.statusPillText}>{STATUS_MAP[m.status] || m.status}</Text></View>
                   </View>
                   <View style={s.entryField}><Text style={s.entryLabel}>Fecha</Text><Text style={s.entryValue}>{fmtDate(m.service_date)}</Text></View>

@@ -1,3 +1,4 @@
+import { formatServiceTypes } from '@/lib/serviceTypes';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { listPendingServiceRecords, listApprovedServiceRecords } from '@/services/supervisor.service';
@@ -128,7 +129,7 @@ export default function PendingReviewsPage() {
                           <td className="py-3 px-4 text-gray-600">
                             {formatDateOnlyEsAR(record.service_date)}
                           </td>
-                          <td className="py-3 px-4 text-gray-600 capitalize">{record.service_type}</td>
+                          <td className="py-3 px-4 text-gray-600 capitalize">{formatServiceTypes(record)}</td>
                           <td className="py-3 px-4">
                             <Badge variant={
                               record.status === 'submitted' ? 'info' :

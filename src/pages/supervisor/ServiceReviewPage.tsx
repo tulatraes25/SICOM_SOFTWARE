@@ -1,3 +1,4 @@
+import { formatServiceTypes } from '@/lib/serviceTypes';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -224,7 +225,7 @@ export default function ServiceReviewPage() {
                   </div>
                   <div>
                     <p className="text-sm text-gray-500">Tipo</p>
-                    <p className="font-medium capitalize">{record.service_type}</p>
+                    <p className="font-medium capitalize">{formatServiceTypes(record)}</p>
                   </div>
                   <div>
                     <p className="text-sm text-gray-500 flex items-center gap-1">

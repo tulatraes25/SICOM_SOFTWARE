@@ -1,3 +1,4 @@
+import { formatServiceTypes } from '@/lib/serviceTypes';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '@/config/supabase';
@@ -278,7 +279,7 @@ export default function AdminServiceReviewDetailPage() {
                 <p className="text-gray-600">{building?.name || '-'} · {client?.name || '-'}</p>
               </div>
               <div className="text-right text-sm text-gray-500">
-                <p>Servicio: <span className="font-medium text-gray-900 capitalize">{record.service_type}</span></p>
+                <p>Servicio: <span className="font-medium text-gray-900 capitalize">{formatServiceTypes(record)}</span></p>
                 <p>Fecha: <span className="font-medium text-gray-900">{formatDateOnlyEsAR(record.service_date)}</span></p>
               </div>
             </div>
@@ -308,7 +309,7 @@ export default function AdminServiceReviewDetailPage() {
               <CardHeader><h3 className="font-semibold text-gray-900 flex items-center gap-2"><Calendar size={18} /> Datos del Servicio</h3></CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 gap-4">
-                  <div><p className="text-xs text-gray-500">Tipo</p><p className="font-medium capitalize">{record.service_type}</p></div>
+                  <div><p className="text-xs text-gray-500">Tipo</p><p className="font-medium capitalize">{formatServiceTypes(record)}</p></div>
                   <div><p className="text-xs text-gray-500">Estado Operativo</p><Badge className={STATUS_COLORS_MAP[record.operational_status_at_service || ''] || ''}>{OPERATIONAL_STATUS_LABELS[record.operational_status_at_service as keyof typeof OPERATIONAL_STATUS_LABELS] || '-'}</Badge></div>
                   <div><p className="text-xs text-gray-500">Estado Conservación</p><Badge className={STATUS_COLORS_MAP[record.conservation_status_at_service || ''] || ''}>{CONSERVATION_STATUS_LABELS[record.conservation_status_at_service as keyof typeof CONSERVATION_STATUS_LABELS] || '-'}</Badge></div>
                   <div><p className="text-xs text-gray-500">Técnico</p><p className="font-medium">{technician?.full_name || '-'}</p></div>

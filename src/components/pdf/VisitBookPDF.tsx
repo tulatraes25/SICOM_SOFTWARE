@@ -1,3 +1,4 @@
+import { formatServiceTypes } from '@/lib/serviceTypes';
 import { Document, Page, Text, View, StyleSheet, Image, Font } from '@react-pdf/renderer';
 import { VISIT_ENTRY_STATUS_LABELS, VISIT_ORIGIN_LABELS } from '@/types/database';
 import logoSicom from '@/assets/logo-sicom.png';
@@ -65,6 +66,7 @@ interface ServiceRecordData {
   final_report_text?: string | null;
   technical_report?: string | null;
   service_type?: string | null;
+  secondary_service_type?: string | null;
   service_date?: string | null;
 }
 
@@ -138,7 +140,9 @@ function buildDocumentLabel(entry: VisitBookEntryData): string {
   if (entry.service_order_id) return 'Orden de servicio';
   if (entry.service_record_id) {
     const sr = entry._serviceRecord;
-    const type = sr?.service_type === 'preventivo' ? 'Mantenimiento preventivo'
+    const type = sr?.secondary_service_type || sr?.service_type?.includes(' + ')
+      ? formatServiceTypes(sr)
+      : sr?.service_type === 'preventivo' ? 'Mantenimiento preventivo'
       : sr?.service_type === 'correctivo' ? 'Mantenimiento correctivo'
       : sr?.service_type === 'emergencia' ? 'Mantenimiento de emergencia'
       : sr?.service_type === 'inspeccion' ? 'Inspección'

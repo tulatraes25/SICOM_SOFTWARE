@@ -83,7 +83,7 @@ export async function updateServiceRecord(id: string, updates: Partial<ServiceRe
 }
 
 export type ServiceRecordDraftValues = Pick<ServiceRecord,
-  'service_date' | 'service_type' | 'operational_status_at_service' |
+  'service_date' | 'service_type' | 'secondary_service_type' | 'operational_status_at_service' |
   'conservation_status_at_service' | 'description' | 'observations' | 'technical_report'>;
 
 export type ServiceRecordDraftChecklistItem = Pick<ServiceChecklistItem, 'item_name' | 'status' | 'notes'>;
@@ -101,6 +101,8 @@ export async function saveServiceRecordDraft(
     p_values: {
       service_date: values.service_date,
       service_type: values.service_type,
+      ...(values.secondary_service_type !== undefined
+        ? { secondary_service_type: values.secondary_service_type } : {}),
       operational_status_at_service: values.operational_status_at_service,
       conservation_status_at_service: values.conservation_status_at_service,
       description: values.description,
@@ -111,6 +113,10 @@ export async function saveServiceRecordDraft(
   });
   if (error) throw error;
   if (!data?.id) throw new Error('No se pudo confirmar el guardado del mantenimiento. Volvé a intentar.');
+  if (values.secondary_service_type !== undefined &&
+      (data.secondary_service_type ?? null) !== values.secondary_service_type) {
+    throw new Error('No se pudo confirmar el segundo tipo. Conservá el formulario abierto y volvé a intentar.');
+  }
   return data as ServiceRecord;
 }
 

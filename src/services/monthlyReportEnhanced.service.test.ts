@@ -12,6 +12,7 @@ vi.mock('@/config/supabase', () => ({
 
 import {
   createMonthlyReport,
+  getMonthlyReportPeriodData,
   findMonthlyReportByPeriod,
   validateReportRelations,
 } from './monthlyReportEnhanced.service';
@@ -346,4 +347,15 @@ describe('validateReportRelations', () => {
     const tableNames = mockFrom.mock.calls.map((call) => call[0]);
     expect(tableNames).not.toContain('monthly_reports');
   });
+});
+
+it('cuenta el parte mixto en las dos categorías sin duplicar el total de intervenciones', async () => {
+  mockFrom.mockImplementation((table: string) => ({
+    select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
+    gte: vi.fn().mockReturnThis(), lte: vi.fn().mockReturnThis(),
+    order: vi.fn().mockResolvedValue({ data: table === 'service_records'
+      ? [{ service_type: 'correctivo', secondary_service_type: 'preventivo' }] : [] }),
+  }));
+  const result = await getMonthlyReportPeriodData('e1', 2026, 12);
+  expect(result.summary).toMatchObject({ preventiveCount: 1, correctiveCount: 1, totalApproved: 1 });
 });

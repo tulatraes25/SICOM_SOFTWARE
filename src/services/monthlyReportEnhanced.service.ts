@@ -133,8 +133,8 @@ export async function getMonthlyReportPeriodData(
     .lte('claim_date', dateTo)
     .order('claim_date');
 
-  const preventiveCount = (maintenances || []).filter((m: Record<string, unknown>) => m.service_type === 'preventivo').length;
-  const correctiveCount = (maintenances || []).filter((m: Record<string, unknown>) => m.service_type === 'correctivo').length;
+  const preventiveCount = (maintenances || []).filter((m: Record<string, unknown>) => m.service_type === 'preventivo' || m.secondary_service_type === 'preventivo').length;
+  const correctiveCount = (maintenances || []).filter((m: Record<string, unknown>) => m.service_type === 'correctivo' || m.secondary_service_type === 'correctivo').length;
   const serviceOrderCount = (serviceOrders || []).length;
   const claimCount = (claims || []).length;
   const dates = [...(maintenances || []).map((m: Record<string, unknown>) => m.service_date), ...(serviceOrders || []).map((o: Record<string, unknown>) => o.order_date)].filter(Boolean).sort();
