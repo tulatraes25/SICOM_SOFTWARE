@@ -298,11 +298,10 @@ test('la guardia registra un aviso, recupera el borrador y reintenta sin duplica
   const workflow = installWorkflows(backend);
   const writes: Record<string, unknown>[] = [];
   const description = 'La puerta se detiene en planta baja.';
-  let loadFailed = false;
+  let simulateOutage = true;
   backend.addHandler(async (route, url) => {
     if (url.pathname === '/rest/v1/buildings') {
-      if (!loadFailed) {
-        loadFailed = true;
+      if (simulateOutage) {
         await backend.json(route, { message: 'Falla de carga simulada' }, 400);
         return true;
       }
@@ -326,6 +325,8 @@ test('la guardia registra un aviso, recupera el borrador y reintenta sin duplica
   await page.goto('/tecnico/reclamos');
   await activate(page.getByRole('main').getByRole('link', { name: 'Nuevo reclamo' }), isMobile);
   await expect(page).toHaveURL(/\/tecnico\/reclamos\/nuevo$/);
+  await expect(page.getByText(/No se pudieron cargar los edificios/)).toBeVisible();
+  simulateOutage = false;
   await activate(page.getByRole('button', { name: 'Reintentar' }), isMobile);
   await page.getByRole('searchbox').fill('mirador');
   await activate(page.getByRole('button', { name: /Edificio de Prueba Mirador/ }), isMobile);
