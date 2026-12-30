@@ -285,9 +285,37 @@ describe('AdminServiceReviewDetailPage — Informe', () => {
     });
   });
 
+  it('prioriza lo editado y permite cancelar sin reemplazar el informe', async () => {
+    await renderPage({ ai_report_draft: 'Original', final_report_text: 'Texto revisado' });
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: /regenerar informe/i }));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('la alarma de emergencia'));
+    expect(mockSupabaseFunctionsInvoke).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox')).toHaveValue('Texto revisado');
+  });
+
+  it('genera el informe preventivo al confirmar los controles', async () => {
+    mockSupabaseFunctionsInvoke.mockResolvedValue({ data: { report: 'Visita mensual' }, error: null });
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /generar informe/i }));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('la visita mensual'));
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Visita mensual'));
+  });
+
+  it('conserva lo editado cuando falla el guardado de la regeneración', async () => {
+    await renderPage({ final_report_text: 'Informe revisado' });
+    const chain = createDefaultChain();
+    chain.single.mockResolvedValue({ data: null, error: { message: 'No se pudo guardar' } });
+    mockSupabaseFrom.mockReturnValue(chain);
+    mockSupabaseFunctionsInvoke.mockResolvedValue({ data: { report: 'Nuevo' }, error: null });
+    fireEvent.click(screen.getByRole('button', { name: /regenerar informe/i }));
+    expect(await screen.findByText('No se pudo guardar')).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveValue('Informe revisado');
+  });
+
   it('genera informe con IA', async () => {
     mockSupabaseFunctionsInvoke.mockResolvedValue({ data: { report: 'Informe IA' }, error: null });
-    await renderPage();
+    await renderPage({ service_type: 'correctivo' });
     fireEvent.click(screen.getByText(/generar con ia/i));
     await waitFor(() => {
       expect(mockSupabaseFunctionsInvoke).toHaveBeenCalledWith('generate-report', {
