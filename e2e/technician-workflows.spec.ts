@@ -293,3 +293,64 @@ test('un reclamo disponible se toma, se atiende y se resuelve conservando el tex
   await expect(page.getByRole('link', { name: 'Agregar fotos / Ver', exact: true })).toBeVisible();
   await assertNoHorizontalOverflow(page);
 });
+
+test('la guardia registra un aviso, recupera el borrador y reintenta sin duplicar la solicitud', async ({ page, isMobile, backend }) => {
+  const workflow = installWorkflows(backend);
+  const writes: Record<string, unknown>[] = [];
+  const description = 'La puerta se detiene en planta baja.';
+  let simulateOutage = true;
+  backend.addHandler(async (route, url) => {
+    if (url.pathname === '/rest/v1/buildings') {
+      if (simulateOutage) {
+        await backend.json(route, { message: 'Falla de carga simulada' }, 400);
+        return true;
+      }
+      await backend.json(route, [{ ...fixtureElevator.building,
+        elevators: [{ id: ELEVATOR_ID, code: fixtureElevator.code }], claims: [],
+      }]);
+      return true;
+    }
+    if (url.pathname !== '/rest/v1/rpc/register_technician_claim') return false;
+    const { body } = backend.captureWrite(route);
+    if (!body || Array.isArray(body)) throw new Error('Solicitud inválida');
+    writes.push(body);
+    Object.assign(workflow.claim, {
+      status: 'in_progress', assigned_to: USER_ID, subject: body.p_subject,
+      description: body.p_description, channel: body.p_channel, claim_time: body.p_claim_time,
+    });
+    if (writes.length === 1) await backend.json(route, { message: 'Respuesta perdida' }, 400);
+    else await backend.json(route, { claim_id: CLAIM_ID });
+    return true;
+  });
+  await page.goto('/tecnico/reclamos');
+  await activate(page.getByRole('main').getByRole('link', { name: 'Nuevo reclamo' }), isMobile);
+  await expect(page).toHaveURL(/\/tecnico\/reclamos\/nuevo$/);
+  await expect(page.getByText(/No se pudieron cargar los edificios/)).toBeVisible();
+  simulateOutage = false;
+  await activate(page.getByRole('button', { name: 'Reintentar' }), isMobile);
+  await page.getByRole('searchbox').fill('mirador');
+  await activate(page.getByRole('button', { name: /Edificio de Prueba Mirador/ }), isMobile);
+  await page.getByRole('combobox', { name: 'Ascensor' }).selectOption(ELEVATOR_ID);
+  await page.getByLabel('Asunto *').fill('Puerta de ingreso');
+  await page.getByLabel('Descripción *').fill(description);
+  await assertNoHorizontalOverflow(page);
+  const submit = page.getByRole('button', { name: 'Guardar e iniciar atención' });
+  await activate(submit, isMobile);
+  await expect(page.getByText(/No se pudo confirmar el guardado/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Descripción *')).toHaveValue(description);
+  await expect(page.getByRole('combobox', { name: 'Ascensor' })).toHaveValue(ELEVATOR_ID);
+  await activate(submit, isMobile);
+  await expect(page).toHaveURL(new RegExp('/tecnico/reclamos/' + CLAIM_ID + '$'));
+  await expect(page.getByText('En atención', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Resolver', exact: true })).toBeVisible();
+  await expect(page.getByText(description, { exact: true })).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toMatchObject({
+    p_request_id: expect.any(String), p_building_id: fixtureElevator.building_id,
+    p_elevator_id: ELEVATOR_ID, p_channel: 'whatsapp', p_description: description,
+  });
+  expect(writes[1]).toEqual(writes[0]);
+  await page.goto('/tecnico/reclamos/nuevo');
+  await expect(page.getByLabel('Descripción *')).toHaveValue('');
+});

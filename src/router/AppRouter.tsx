@@ -1,3 +1,4 @@
+import TechClaimCreatePage from '@/pages/technician/TechClaimCreatePage';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ROUTES } from '@/config/constants';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
@@ -302,6 +303,7 @@ export default function AppRouter() {
           }
         />
         <Route path="/tecnico/reclamos" element={<ProtectedRoute allowedRoles={['technician', 'admin']}><TechClaimsPage /></ProtectedRoute>} />
+        <Route path="/tecnico/reclamos/nuevo" element={<ProtectedRoute allowedRoles={['technician', 'admin']}><TechClaimCreatePage /></ProtectedRoute>} />
         <Route path="/tecnico/reclamos/:id" element={<ProtectedRoute allowedRoles={['technician', 'admin']}><TechClaimDetailPage /></ProtectedRoute>} />
         <Route path="/tecnico/ordenes" element={<ProtectedRoute allowedRoles={['technician', 'admin']}><TechServiceOrdersPage /></ProtectedRoute>} />
         <Route path="/tecnico/ordenes/:id" element={<ProtectedRoute allowedRoles={['technician', 'admin']}><TechServiceOrderDetailPage /></ProtectedRoute>} />

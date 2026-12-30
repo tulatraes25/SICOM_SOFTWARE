@@ -105,3 +105,58 @@ export async function takeOpenClaim(claimId: string): Promise<void> {
   if (error) throw error;
   if (data?.error) throw new Error(data.error);
 }
+
+export interface ClaimLocation {
+  id: string;
+  name: string;
+  address: string;
+  locality: string;
+  client: { name: string };
+  elevators: { id: string; code: string }[];
+  claims: { id: string; subject: string }[];
+}
+
+export async function listClaimLocations(): Promise<ClaimLocation[]> {
+  // The nested claims respect the same read policies as Mis Reclamos.
+  const locations: ClaimLocation[] = [];
+  const pageSize = 200;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from('buildings')
+      .select('id,name,address,locality,client:clients!inner(name),elevators(id,code),claims(id,subject)')
+      .eq('active', true).eq('client.active', true).eq('elevators.active', true)
+      .in('claims.status', ['open', 'assigned', 'in_progress', 'visited'])
+      .order('name').order('id').range(offset, offset + pageSize - 1)
+      .returns<ClaimLocation[]>();
+    if (error) throw error;
+    locations.push(...(data || []));
+    if (!data || data.length < pageSize) return locations;
+  }
+}
+
+export interface TechnicianClaimInput {
+  requestId: string;
+  building: string;
+  elevator: string;
+  date: string;
+  time: string;
+  channel: ClaimChannel;
+  category: ClaimCategory;
+  priority: ClaimPriority;
+  subject: string;
+  description: string;
+  name: string;
+  phone: string;
+}
+
+export async function registerTechnicianClaim(input: TechnicianClaimInput): Promise<string> {
+  const { data, error } = await supabase.rpc('register_technician_claim', {
+    p_request_id: input.requestId, p_building_id: input.building, p_elevator_id: input.elevator || null,
+    p_subject: input.subject.trim(), p_description: input.description.trim(),
+    p_claim_date: input.date, p_claim_time: input.time, p_channel: input.channel,
+    p_category: input.category, p_priority: input.priority,
+    p_claimant_name: input.name.trim() || null, p_claimant_phone: input.phone.trim() || null,
+  });
+  if (data?.error) throw new Error(data.error);
+  if (error || !data?.claim_id) throw new Error('No se pudo confirmar el guardado. Reintentá con este formulario.');
+  return data.claim_id;
+}

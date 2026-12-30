@@ -6,7 +6,7 @@ import Badge from '@/components/ui/Badge';
 import { listClaims, startWork, takeOpenClaim } from '@/services/claims.service';
 import { CLAIM_PRIORITY_LABELS } from '@/types/database';
 import type { Claim } from '@/types/database';
-import { AlertCircle, Eye, Play, Clock, CheckCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, Eye, Plus, Play, Clock, CheckCircle, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
 const PRIORITY_STYLE: Record<string, { bg: string; border: string; text: string; badge: 'danger' | 'warning' | 'info' | 'default' }> = {
@@ -145,6 +145,9 @@ export default function TechClaimsPage() {
   return (
     <DashboardLayout role="technician" title="Reclamos y disponibles">
       <div className="space-y-4 2xl:space-y-6">
+        <Link to="/tecnico/reclamos/nuevo" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 font-semibold text-white sm:w-auto">
+          <Plus size={18} /> Nuevo reclamo
+        </Link>
         {/* Summary cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center">
