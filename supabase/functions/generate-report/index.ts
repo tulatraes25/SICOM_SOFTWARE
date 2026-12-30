@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isPreventive, preventiveReport } from "./preventive.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -51,17 +52,20 @@ serve(async (req) => {
     }
 
     // Get checklist
-    const { data: checklist } = await supabase
+    const { data: checklist, error: checklistError } = await supabase
       .from("service_checklist_items")
       .select("*")
       .eq("service_record_id", service_record_id);
 
-    const prompt = buildReportPrompt(serviceRecord, checklist || []);
+    if (checklistError) throw new Error("No se pudo cargar el checklist. Volvé a intentar.");
 
     // Generate report
     let report: string;
 
-    if (openaiApiKey) {
+    if (isPreventive(serviceRecord)) {
+      report = preventiveReport(serviceRecord, checklist || []);
+    } else if (openaiApiKey) {
+      const prompt = buildReportPrompt(serviceRecord, checklist || []);
       const response = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {

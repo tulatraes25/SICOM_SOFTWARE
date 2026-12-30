@@ -1,3 +1,4 @@
+import { confirmReportGeneration, isPreventive, savedReport } from '@/lib/reportDraft';
 import { formatServiceTypes } from '@/lib/serviceTypes';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -55,7 +56,7 @@ export default function ServiceReviewPage() {
       setRecord(recordData);
       setChecklist(checklistData);
       setPhotos(photosData);
-      setReportContent(recordData?.ai_report_draft || recordData?.final_report_text || '');
+      setReportContent(savedReport(recordData));
     } catch (err) {
       console.error('Error:', err);
     } finally {
@@ -82,12 +83,12 @@ export default function ServiceReviewPage() {
   };
 
   const handleGenerateAI = async () => {
-    if (!id) return;
+    if (!id || !record || !confirmReportGeneration(record, reportContent)) return;
     setGeneratingAI(true);
     try {
       const report = await generateAIReportDraft(id);
-      setReportContent(report);
       await saveSupervisorReportDraft(id, report);
+      setReportContent(report);
       await createAuditLog({
         action: 'generate_ai_report',
         entity_type: 'service_record',
@@ -95,7 +96,7 @@ export default function ServiceReviewPage() {
       });
     } catch (err) {
       console.error('Error generating AI report:', err);
-      alert('Error al generar informe con IA');
+      alert('No se pudo generar o guardar el informe. Volvé a intentar.');
     } finally {
       setGeneratingAI(false);
     }
@@ -107,6 +108,7 @@ export default function ServiceReviewPage() {
     try {
       await saveSupervisorReportDraft(id, reportContent);
     } catch (err) {
+      alert('El borrador no se guardó. Volvé a intentar antes de salir.');
       console.error('Error:', err);
     } finally {
       setSaving(false);
@@ -317,16 +319,18 @@ export default function ServiceReviewPage() {
                   
                   <Button
                     onClick={handleGenerateAI}
+                    disabled={saving}
                     loading={generatingAI}
                     className="w-full"
                     variant="outline"
                   >
                     <Sparkles size={16} className="mr-2" />
-                    {generatingAI ? 'Generando...' : 'Generar Informe con IA'}
+                    {generatingAI ? 'Generando...' : isPreventive(record) ? 'Generar informe' : 'Generar Informe con IA'}
                   </Button>
 
                   <Button
                     onClick={handleSaveDraft}
+                    disabled={generatingAI}
                     loading={saving}
                     className="w-full"
                     variant="outline"
@@ -368,7 +372,8 @@ export default function ServiceReviewPage() {
                 <textarea
                   value={reportContent}
                   onChange={(e) => setReportContent(e.target.value)}
-                  placeholder="El informe se generará con IA o podrá editarlo manualmente..."
+                  readOnly={generatingAI || saving}
+                  placeholder="Generá un borrador o escribí el informe..."
                   className="w-full h-96 border border-gray-300 rounded-lg p-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 />
               </CardContent>

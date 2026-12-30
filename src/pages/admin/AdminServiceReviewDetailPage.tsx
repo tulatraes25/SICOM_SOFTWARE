@@ -1,3 +1,4 @@
+import { confirmReportGeneration, isPreventive, savedReport } from '@/lib/reportDraft';
 import { formatServiceTypes } from '@/lib/serviceTypes';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -93,7 +94,7 @@ export default function AdminServiceReviewDetailPage() {
       // Cargar registro principal
       const data = await getServiceRecordForReview(id);
       setRecord(data);
-      setFinalReport((data as any).ai_report_draft || (data as any).final_report_text || '');
+      setFinalReport(savedReport(data));
       
       // Cargar historial de envíos
       const sends = await listServiceReportSends(id);
@@ -140,15 +141,19 @@ export default function AdminServiceReviewDetailPage() {
   };
 
   const handleGenerateAI = async () => {
-    if (!id) return;
+    if (!id || !record || !confirmReportGeneration(record, finalReport)) return;
+    setSuccess('');
     setGeneratingAI(true);
     setError('');
     try {
       const { data, error: fnError } = await supabase.functions.invoke('generate-report', { body: { service_record_id: id } });
       if (fnError) throw fnError;
       if (data.error) throw new Error(data.error);
+      const { error: updateError } = await supabase.from('service_records')
+        .update({ ai_report_draft: data.report, final_report_text: data.report, updated_at: new Date().toISOString() })
+        .eq('id', id).select('id').single();
+      if (updateError) throw updateError;
       setFinalReport(data.report);
-      await supabase.from('service_records').update({ ai_report_draft: data.report, final_report_text: data.report, updated_at: new Date().toISOString() }).eq('id', id);
       setSuccess('Informe generado correctamente');
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
@@ -162,7 +167,12 @@ export default function AdminServiceReviewDetailPage() {
     if (!id) return;
     setSaving(true);
     try {
-      await supabase.from('service_records').update({ final_report_text: finalReport, updated_at: new Date().toISOString() }).eq('id', id);
+      setError('');
+      setSuccess('');
+      const { error: updateError } = await supabase.from('service_records')
+        .update({ final_report_text: finalReport, updated_at: new Date().toISOString() })
+        .eq('id', id).select('id').single();
+      if (updateError) throw updateError;
       setSuccess('Informe guardado correctamente');
       setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
@@ -510,11 +520,11 @@ export default function AdminServiceReviewDetailPage() {
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-gray-900 flex items-center gap-2"><Sparkles size={18} className="text-secondary" /> Informe IA</h3>
+                  <h3 className="font-semibold text-gray-900 flex items-center gap-2"><Sparkles size={18} className="text-secondary" /> {isPreventive(record) ? 'Informe técnico' : 'Informe IA'}</h3>
                   {canUseAI && (
-                    <Button onClick={handleGenerateAI} loading={generatingAI} variant="secondary" size="sm">
+                    <Button onClick={handleGenerateAI} disabled={saving} loading={generatingAI} variant="secondary" size="sm">
                       {generatingAI ? <Loader2 size={14} className="animate-spin mr-1" /> : <Sparkles size={14} className="mr-1" />}
-                      {finalReport ? 'Regenerar' : 'Generar'} con IA
+                      {finalReport ? 'Regenerar' : 'Generar'}{isPreventive(record) ? ' informe' : ' con IA'}
                     </Button>
                   )}
                 </div>
@@ -523,12 +533,12 @@ export default function AdminServiceReviewDetailPage() {
                 <textarea
                   value={finalReport}
                   onChange={(e) => setFinalReport(e.target.value)}
-                  placeholder={canUseAI ? 'Haga clic en "Generar con IA" para crear un borrador...' : 'Sin informe disponible'}
+                  placeholder={canUseAI ? 'Generá un borrador o escribí el informe...' : 'Sin informe disponible'}
                   className="w-full h-48 border border-gray-300 rounded-lg p-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                  readOnly={!canUseAI}
+                  readOnly={!canUseAI || generatingAI || saving}
                 />
                 {finalReport && (
-                  <Button onClick={handleSaveReport} loading={saving} size="sm" className="mt-3">
+                  <Button onClick={handleSaveReport} disabled={generatingAI} loading={saving} size="sm" className="mt-3">
                     <Save size={14} className="mr-1" /> Guardar cambios
                   </Button>
                 )}
