@@ -1,3 +1,4 @@
+import { formatDateOnlyEsAR } from '@/lib/dateUtils';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import DashboardLayout from '@/components/layout/DashboardLayout';
@@ -84,10 +85,10 @@ export default function TechClaimDetailPage() {
         {error && !showResolveModal && <div role="alert" className="p-3 bg-danger/10 border border-danger/30 rounded text-danger text-sm flex items-center gap-2"><AlertCircle size={16} /> {error}</div>}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 2xl:gap-6">
           <div className="lg:col-span-2 space-y-6">
-            <Card><CardHeader><h3 className="font-semibold">Detalle del Reclamo</h3></CardHeader><CardContent className="space-y-3 text-sm">
+            <Card><CardHeader><h3 className="font-semibold">Detalle del Reclamo</h3></CardHeader><CardContent className="space-y-3 text-sm [overflow-wrap:anywhere]">
               <div className="grid grid-cols-2 gap-4">
                 <div><span className="text-gray-500">Asunto: </span><span className="font-medium">{claim.subject}</span></div>
-                <div><span className="text-gray-500">Fecha: </span>{new Date(claim.claim_date).toLocaleDateString('es-AR')}</div>
+                <div><span className="text-gray-500">Fecha: </span>{formatDateOnlyEsAR(claim.claim_date)}{claim.claim_time && ' · ' + claim.claim_time.slice(0, 5)}</div>
                 <div><span className="text-gray-500">Canal: </span>{CLAIM_CHANNEL_LABELS[claim.channel]}</div>
                 <div><span className="text-gray-500">Categoría: </span>{CLAIM_CATEGORY_LABELS[claim.category]}</div>
               </div>
@@ -97,7 +98,7 @@ export default function TechClaimDetailPage() {
             <WorkEvidencePanel entityType="claim" entityId={claim.id} canUpload={claim.assigned_to === user?.id && ['assigned','in_progress','visited','resolved'].includes(claim.status)} uploadUnavailableMessage={['closed','cancelled'].includes(claim.status) ? 'Este reclamo ya fue cerrado: las fotos quedan como historial.' : claim.assigned_to !== user?.id ? 'Tomá este reclamo para adjuntar fotografías de tu intervención.' : 'La carga de fotos no está disponible en este estado.'} />
           </div>
           <div className="space-y-4 2xl:space-y-6">
-            <Card><CardHeader><h3 className="font-semibold">Información</h3></CardHeader><CardContent className="space-y-2 text-sm">
+            <Card><CardHeader><h3 className="font-semibold">Información</h3></CardHeader><CardContent className="space-y-2 text-sm [overflow-wrap:anywhere]">
               <div><span className="text-gray-500">Cliente: </span>{(claim.client as any)?.name || '-'}</div>
               <div><span className="text-gray-500">Edificio: </span>{(claim.building as any)?.name || '-'}</div>
               <div><span className="text-gray-500">Ascensor: </span>{(claim.elevator as any)?.code || '-'}</div>

@@ -16,6 +16,7 @@ import {
   FolderOpen,
   FileSignature,
   Calculator,
+  FilePlus2,
   AlertTriangle,
   CalendarDays,
 } from 'lucide-react';
@@ -52,6 +53,7 @@ const menuItems: Record<string, { label: string; path: string; icon: React.Eleme
     { label: 'Buscar Ascensor', path: '/tecnico/ascensores', icon: Search },
     { label: 'Control mensual', path: '/tecnico/control-mensual', icon: CalendarDays },
     { label: 'Mis Mantenimientos', path: '/tecnico/mantenimientos', icon: FileText },
+    { label: 'Nuevo reclamo', path: '/tecnico/reclamos/nuevo', icon: FilePlus2 },
     { label: 'Mis Reclamos', path: '/tecnico/reclamos', icon: AlertTriangle, badgeKey: 'claims' },
     { label: 'Mis Órdenes', path: '/tecnico/ordenes', icon: Wrench, badgeKey: 'orders' },
     { label: 'Mis Visitas', path: '/tecnico/visitas', icon: FileText },
